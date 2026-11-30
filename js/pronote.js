@@ -126,6 +126,32 @@ App.extracteurPronote = async function () {
     return false;
   }
 
+  // Trombinoscope : choisit la classe du bulletin dans la liste déroulante si aucune photo n'est affichée
+  async function choisirClasse(classe) {
+    if (document.querySelectorAll("img.img-portrait").length || !classe) return;
+    for (const cb of document.querySelectorAll("[role=combobox]")) {
+      appuyer(cb); await sleep(800);
+      const o = [...document.querySelectorAll("[role=option]")].filter(x => (x.innerText || "").trim() === classe).pop();
+      if (o) { appuyer(o); for (let k = 0; k < 30; k++) { await sleep(500); if (document.querySelectorAll("img.img-portrait").length) { await sleep(1500); return; } } return; }
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    }
+  }
+  // Récapitulatif : sélectionne toutes les semaines consultables jusqu'à la semaine en cours (glisser sur le calendrier)
+  async function choisirSemaines() {
+    const opts = () => [...document.querySelectorAll(".tableJours [role=option]")];
+    const ok = opts().filter(o => !/disabled/.test(o.className));
+    const sel = opts().filter(o => o.getAttribute("aria-selected") === "true");
+    const fin = sel[sel.length - 1];
+    if (!ok.length || !fin || ok.indexOf(fin) <= 0) return;
+    const ev = (el, t, up) => { const r = el.getBoundingClientRect();
+      el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, view: window, button: 0, buttons: up ? 0 : 1,
+        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, isPrimary: true, pointerType: "mouse" })); };
+    ev(ok[0], "pointerdown"); ev(ok[0], "mousedown"); await sleep(100);
+    for (const o of ok.slice(1, ok.indexOf(fin) + 1)) { for (const t of ["pointermove", "mousemove", "pointerover", "mouseover", "mouseenter"]) ev(o, t); await sleep(60); }
+    for (const t of ["pointerup", "mouseup", "click"]) ev(fin, t, true);
+    await sleep(3000);
+  }
+
   if (document.querySelector("img.img-portrait")) {
     const r = await lireTrombi(); afficher(r, `${Object.keys(r.photos).length} photos récupérées.`); return;
   }
@@ -147,10 +173,12 @@ App.extracteurPronote = async function () {
   }
   // puis, dans la foulée : photos (Trombinoscope) et assiduité (Appel et suivi → Récapitulatif)
   const bilan = [`${Object.keys(res.eleves).length} élèves extraits du bulletin (${res.classe}, ${res.periode})`];
-  if (await aller("Trombinoscope", () => document.querySelectorAll("img.img-portrait").length > 0)) {
+  if (await aller("Trombinoscope", () => /Trombinoscope/.test(document.title) && document.querySelectorAll("[role=combobox]").length > 0)) {
+    await choisirClasse(res.classe);
     const t = await lireTrombi(); res.photos = t.photos; bilan.push(`${Object.keys(t.photos).length} photos`);
   } else bilan.push("photos : page Trombinoscope introuvable");
   if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
+    await choisirSemaines();
     const a = lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
   } else bilan.push("absences : page Récapitulatif introuvable");
   afficher(res, bilan.join(" · ") + ".");
