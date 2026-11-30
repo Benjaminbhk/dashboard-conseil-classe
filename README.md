@@ -12,7 +12,9 @@ elles restent dans le navigateur. Une vue d'ensemble de la classe ouvre la prés
 
 1. Télécharger le dépôt (bouton **Code → Download ZIP**) et le décompresser.
 2. Ouvrir `index.html` dans Chrome, Edge ou Firefox (double-clic). Aucune installation, aucun serveur, fonctionne hors ligne.
-3. **Importer le classeur** « Suivi des élèves » (.xlsx), par le bouton ou en le glissant sur la page.
+3. **Importer depuis Pronote** : le favori « 📋 Extraire Pronote », lancé sur « Bilan périodique de l'élève et de la classe »,
+   récupère notes, appréciations, photos, absences, retards et infirmerie ; coller son résultat dans l'appli.
+   Au T1 seulement, la fin de 3e (absente de Pronote) se lit dans le classeur « Suivi des élèves » (.xlsx), depuis la même fenêtre.
 4. Dans le tableau : corriger une moyenne si besoin (case jaune = corrigée à la main ; un nouvel import ne l'écrase pas).
 5. Cliquer sur un élève : rédiger la synthèse des appréciations (une ligne par point, la matière entre parenthèses),
    ajouter une photo ; l'aperçu se met à jour en direct.
@@ -28,8 +30,7 @@ moyennes, les appréciations, les photos, les absences, retards et passages à l
 nécessaire que pour les données de 3e (à importer une fois). Si le favori est bloqué, le même script
 peut être collé dans la console du navigateur (F12).
 
-Autre possibilité : réimporter le nouveau classeur. Les synthèses, photos, logo et
-corrections manuelles sont conservés.
+Les synthèses et corrections manuelles sont conservées. « Tout effacer » supprime toutes les données du navigateur.
 
 ## Confidentialité
 

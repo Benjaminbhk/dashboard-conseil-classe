@@ -11,7 +11,7 @@
 
   /* ---------- rendu admin ---------- */
   function renderAdmin() {
-    recalc();
+    recalc(); majBoutons();
     $("#vide").hidden = !!DATA; $("#contenu").hidden = !DATA;
     if (!DATA) { $("#meta-titre").textContent = ""; return; }
     $("#meta-titre").textContent = `${DATA.meta.classe} · ${DATA.meta.periode} · ${DATA.meta.annee}`;
@@ -141,15 +141,25 @@
     });
   }
 
-  async function importerXlsx(file) {
+  /* Fin de 3e (utile au T1) : Pronote de cette année ne la donne pas ; on la lit dans le classeur « Suivi des élèves »
+     et on n'en garde que les données de 3e (notes, appréciations, classe), rattachées aux élèves par leur nom. */
+  async function importer3e(file) {
+    if (!DATA) { toast("Commence par « Importer depuis Pronote »"); return; }
     try {
-      const buf = await file.arrayBuffer();
-      const nouveau = App.importXlsx(buf, DATA?.meta?.periode || "Trimestre 1");
-      DATA = App.fusionner(DATA, nouveau);
+      const src = App.importXlsx(await file.arrayBuffer(), DATA.meta.periode || "Trimestre 1");
+      const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+      let ok = 0;
+      DATA.eleves.forEach(e => {
+        const x = src.eleves.find(y => norm(y.nom) === norm(e.nom) && norm(y.prenom).split(" ")[0] === norm(e.prenom).split(" ")[0]);
+        if (!x) return;
+        Object.assign(e, { notes3: x.notes3, appr3: x.appr3, globale3: x.globale3, classe3: x.classe3, abs3: x.abs3 }); ok++;
+      });
+      DATA.meta.troisieme_le = new Date().toISOString();
       await sauver(); renderAdmin();
-      toast(`${DATA.eleves.length} élèves importés`);
-    } catch (err) { console.error(err); toast("Import impossible : " + err.message); }
+      toast(`Fin de 3e ajoutée pour ${ok} élève(s) sur ${DATA.eleves.length}`);
+    } catch (err) { console.error(err); toast("Lecture du classeur impossible : " + err.message); }
   }
+  $("#f-3e").onchange = ev => { if (ev.target.files[0]) importer3e(ev.target.files[0]); ev.target.value = ""; };
 
   async function importerJson(file) {
     try {
@@ -159,22 +169,17 @@
         let n = 0;
         DATA.eleves.forEach(e => { if (obj[e.id]) { e.syn = Object.assign({}, e.syn, obj[e.id]); n++; } });
         toast(`${n} synthèse(s) importée(s)`);
-      } else throw new Error("importe d'abord le classeur");
+      } else throw new Error("commence par « Importer depuis Pronote »");
       await sauver(); renderAdmin();
     } catch (err) { toast("Fichier non reconnu : " + err.message); }
   }
 
-  $("#f-xlsx").onchange = ev => { if (ev.target.files[0]) importerXlsx(ev.target.files[0]); ev.target.value = ""; };
   $("#f-json").onchange = ev => { if (ev.target.files[0]) importerJson(ev.target.files[0]); ev.target.value = ""; };
-  $("#f-logo").onchange = async ev => {
-    const f = ev.target.files[0]; if (!f || !DATA) return;
-    DATA.meta.logo = await imageEnDataURL(f, 600); await sauver(); renderAdmin(); toast("Logo enregistré");
-  };
   /* Photos en lot : chaque fichier est rattaché à l'élève dont le nom et le prénom figurent dans le nom du fichier
      (« BARDES Quentin.jpg », « quentin_bardes.png »…). Les photos restent dans le navigateur. */
   const normNom = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
   async function importerPhotos(files) {
-    if (!DATA) { toast("Importe d'abord le classeur"); return; }
+    if (!DATA) { toast("Commence par « Importer depuis Pronote »"); return; }
     let ok = 0; const inconnus = [];
     for (const f of files) {
       const mots = new Set(normNom(f.name.replace(/\.[^.]+$/, "")).split(" "));
@@ -185,12 +190,21 @@
     await sauver(); renderAdmin();
     toast(`${ok} photo(s) ajoutée(s)` + (inconnus.length ? ` · non reconnues : ${inconnus.slice(0, 5).join(", ")}${inconnus.length > 5 ? "…" : ""}` : ""));
   }
-  $("#f-photos").onchange = ev => { if (ev.target.files.length) importerPhotos([...ev.target.files]); ev.target.value = ""; };
 
   /* ---------- coller depuis Pronote ---------- */
   $("#lien-extracteur").href = App.lienExtracteur();
   $("#lien-extracteur").onclick = ev => { ev.preventDefault(); toast("Glisse ce bouton dans ta barre de favoris, puis utilise-le dans Pronote"); };
+  // bouton bleu tant que rien n'a été importé de Pronote, blanc ensuite (comme les autres)
+  function majBoutons() {
+    $("#b-pronote").classList.toggle("sec", !!DATA?.meta?.pronote_le);
+    $("#b-3e").classList.toggle("sec", !!DATA?.meta?.troisieme_le);
+    $("#b-3e").firstChild.textContent = DATA?.meta?.troisieme_le ? "fin de 3e importée ✓ (changer de classeur)" : "choisir le classeur « Suivi des élèves » (.xlsx)";
+  }
   $("#b-pronote").onclick = () => { $("#modal-pronote").hidden = false; $("#ta-pronote").focus(); };
+  $("#b-effacer").onclick = async () => {
+    if (!confirm("Effacer toutes les données gardées dans ce navigateur (notes, appréciations, photos, absences, synthèses) ? Pense à « Sauvegarder (.json) » avant si tu veux les garder.")) return;
+    await App.store.effacer(); DATA = null; sel = null; renderAdmin(); toast("Toutes les données ont été effacées de ce navigateur");
+  };
   $("#b-fermer").onclick = () => { $("#modal-pronote").hidden = true; };
   $("#b-copier-script").onclick = async () => {
     const code = "(" + App.extracteurPronote.toString() + ")()";
@@ -223,7 +237,7 @@
     if (images.length) importerPhotos(images);
     for (const f of ev.dataTransfer.files) {
       if (f.type.startsWith("image/")) continue;
-      if (/\.xlsx$/i.test(f.name)) importerXlsx(f);
+      if (/\.xlsx$/i.test(f.name)) importer3e(f);
       else if (/\.json$/i.test(f.name)) importerJson(f);
       else toast("Format non pris en charge : " + f.name);
     }

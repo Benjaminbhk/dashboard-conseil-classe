@@ -170,11 +170,11 @@ App.extracteurPronote = async function () {
   if (document.querySelector("img.img-portrait")) {
     const r = await lireTrombi(); afficher(r, `${Object.keys(r.photos).length} photos récupérées.`); return;
   }
-  if (pageAbsences()) { const r = await lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
+  if (pageAbsences()) { await choisirSemaines(); const r = await lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
 
   const c0 = combos();
   const periode = c0.find(v => /Trimestre|Semestre/.test(v)) || "";
-  if (!suivant()) { alert("Ouvre d'abord Bulletins → Bulletin (notes et appréciations), Trombinoscope (photos) ou Appel et suivi → Récapitulatif des absences, retards et passages à l'infirmerie, choisis la classe ou les semaines, puis relance."); return; }
+  if (!suivant()) { alert("Ouvre d'abord dans Pronote « Bilan périodique de l'élève et de la classe », choisis la classe et le trimestre, puis relance le favori."); return; }
   const res = { source: "pronote-bulletin", classe: c0[0] || "", periode, extrait_le: new Date().toISOString(), logo, eleves: {} };
   if (/De la classe/.test(nom())) { const n = nom(); appuyer(suivant()); await attendreChangement(n); }
   for (let i = 0; i < 60; i++) {
@@ -211,7 +211,7 @@ App.importerPronote = function (data, texte) {
   if (!["pronote-bulletin", "pronote-trombi", "pronote-absences"].includes(obj.source)) throw new Error("le texte collé n'est pas celui produit par l'extracteur");
   // sans classeur importé : la classe est créée à partir des élèves extraits du bulletin
   if (!data) {
-    if (obj.source !== "pronote-bulletin") throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
+    if (obj.source !== "pronote-bulletin") throw new Error("lance le favori depuis le bulletin (Bilan périodique de l'élève et de la classe)");
     const an = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1;
     data = { meta: { classe: obj.classe || "Classe", periode: obj.periode || "Trimestre 1", annee: `${an}-${an + 1}`, source: "pronote", importe_le: new Date().toISOString() }, eleves: [] };
   }
@@ -221,7 +221,7 @@ App.importerPronote = function (data, texte) {
   const trouver = nomP => { const k = norm(nomP); return data.eleves.find(e => k === norm(e.nom + " " + e.prenom) || k.startsWith(norm(e.nom + " " + e.prenom) + " ")); };
   if (obj.source === "pronote-absences") {
     // récapitulatif sur une période : un élève de la classe absent du tableau n'a rien sur cette période
-    if (!data.eleves.length) throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
+    if (!data.eleves.length) throw new Error("lance le favori depuis le bulletin (Bilan périodique de l'élève et de la classe)");
     const vu = new Set();
     for (const [nomP, x] of Object.entries(obj.eleves || {})) {
       const e = trouver(nomP); if (!e) continue; // élèves des autres classes : ignorés
@@ -234,6 +234,7 @@ App.importerPronote = function (data, texte) {
   }
   if (obj.source === "pronote-trombi") {
     for (const [nomP, photo] of Object.entries(obj.photos || {})) { const e = trouver(nomP); if (e) { e.photo = photo; ok++; } else inconnus.push(nomP); }
+    data.meta.photos_le = obj.extrait_le || new Date().toISOString();
     return { ok, inconnus, photos: true, data };
   }
   for (const [nomP, x] of Object.entries(obj.eleves || {})) {
