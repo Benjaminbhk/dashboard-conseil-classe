@@ -21,9 +21,11 @@ elles restent dans le navigateur. Une vue d'ensemble de la classe ouvre la prés
 ### Mettre à jour depuis Pronote (juste avant le conseil)
 
 Bouton **Coller depuis Pronote** : glisser une fois le favori « 📋 Extraire Pronote » dans la barre de favoris.
-Ensuite, dans Pronote (Bulletins → Bulletin, classe et trimestre choisis), cliquer sur ce favori : il passe d'un élève
-à l'autre en lecture seule (environ 1 minute) et affiche un texte à copier. Le coller dans l'appli met à jour les
-moyennes, les appréciations du trimestre et la vie scolaire de chaque élève. Si le favori est bloqué, le même script
+Ensuite, dans Pronote (Bilan périodique de l'élève et de la classe, classe et trimestre choisis), cliquer sur ce favori : il passe d'un élève
+à l'autre en lecture seule, puis va chercher les photos (Trombinoscope) et l'assiduité (Récapitulatif des absences,
+retards et passages à l'infirmerie), en environ 1 minute, et affiche un texte à copier. Le coller dans l'appli met à jour les
+moyennes, les appréciations, les photos, les absences, retards et passages à l'infirmerie. Le classeur n'est plus
+nécessaire que pour les données de 3e (à importer une fois). Si le favori est bloqué, le même script
 peut être collé dans la console du navigateur (F12).
 
 Autre possibilité : réimporter le nouveau classeur. Les synthèses, photos, logo et
