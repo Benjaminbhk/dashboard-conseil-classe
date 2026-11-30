@@ -59,7 +59,7 @@ window.App = window.App || {};
   }
 
   /* Assiduité : nombre de demi-journées lu dans le texte (Pronote ou bulletin), rouge au-delà de 10 */
-  const SEUIL_ABS = 10;
+  const SEUIL_ABS = 10, SEUIL_RET = 5; // rouge au-delà de 10 demi-journées / de 5 retards
   const lireAbs = t => {
     t = String(t || "");
     if (/aucune absence/i.test(t)) return 0;
@@ -90,7 +90,7 @@ window.App = window.App || {};
     const alerte = d != null && d > SEUIL_ABS;
     const txtAbs = d == null ? "" : d === 0 ? "Aucune absence" : `<b>${d}</b> ${pluriel(d, "demi-journée")} d'absence${just != null ? ` (${just} ${pluriel(just, "justifiée")}, ${nj} non ${pluriel(nj, "justifiée")})` : nj ? ` dont ${nj} non ${pluriel(nj, "justifiée")}` : ""}`;
     const txtRet = ret == null ? "" : ret === 0 ? "Aucun retard" : `<b>${ret}</b> ${pluriel(ret, "retard")}${retNJ != null ? ` dont ${retNJ} non ${pluriel(retNJ, "justifié")}` : ""}`;
-    const lignes = [txtAbs && `<div class="${alerte ? "alerte" : ""}">${txtAbs}</div>`, txtRet && `<div>${txtRet}</div>`].filter(Boolean);
+    const lignes = [txtAbs && `<div class="${alerte ? "alerte" : ""}">${txtAbs}</div>`, txtRet && `<div class="${ret > SEUIL_RET ? "alerte" : ""}">${txtRet}</div>`].filter(Boolean);
     return `<div class="assid">${lignes.join("")}${per ? `<div class="per">(${esc(per)})</div>` : ""}</div>`;
   }
 
