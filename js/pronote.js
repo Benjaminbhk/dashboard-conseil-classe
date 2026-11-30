@@ -92,12 +92,26 @@ App.extracteurPronote = async function () {
   // on lit le tableau tel qu'affiché, pour les semaines sélectionnées dans le calendrier.
   // Seuls les compteurs sont gardés (pas la date de naissance, le régime ni la bourse).
   const pageAbsences = () => !!document.querySelector('[role=treegrid]') && /absences, retards/i.test(document.title);
-  function lireAbsences() {
+  async function lireAbsences() {
     const grille = document.querySelector('[role=treegrid]');
-    const rows = [...grille.querySelectorAll('[role=row]')];
-    const lignes = rows.map(r => (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean)
-      .map(id => { const c = document.getElementById(id); return c ? (c.textContent || "").replace(/\s+/g, " ").trim() : ""; }));
-    const entetes = lignes.filter((l, i) => rows[i].querySelector('[role=columnheader]') || l.some(x => /^(Élèves|Nb Abs|Oui)$/.test(x)));
+    // la liste n'affiche que les lignes visibles : on la fait défiler pour toutes les lire (repérées par aria-rowindex)
+    const parIndex = {};
+    const prendre = () => { for (const r of grille.querySelectorAll('[role=row]')) parIndex[r.getAttribute("aria-rowindex")] =
+      (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean)
+        .map(id => { const c = document.getElementById(id); return c ? (c.textContent || "").replace(/\s+/g, " ").trim() : ""; }); };
+    prendre();
+    const total = +grille.getAttribute("aria-rowcount") || 0;
+    const defil = [...document.querySelectorAll("[role=presentation]")]
+      .filter(e => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))
+      .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+    if (defil && Object.keys(parIndex).length < total) {
+      for (let y = 0; y <= defil.scrollHeight && Object.keys(parIndex).length < total; y += defil.clientHeight * 0.8) {
+        defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(250); prendre();
+      }
+      defil.scrollTop = 0;
+    }
+    const lignes = Object.keys(parIndex).sort((a, b) => a - b).map(k => parIndex[k]);
+    const entetes = lignes.filter(l => l.some(x => /^(Élèves|Nb Abs|Oui)$/.test(x)));
     const col = (re, ligne) => { for (const l of entetes.slice(ligne == null ? 0 : ligne, ligne == null ? undefined : ligne + 1)) { const i = l.findIndex(x => re.test(x)); if (i >= 0) return i; } return -1; };
     const iNom = col(/^Élèves$/), iCl = col(/^Classes$/), iTot = col(/^Total/), iJust = col(/^½ journées justifiées$/),
       iOui = col(/^Oui$/), iNon = col(/^Non$/), iRet = col(/^Retards$/, 0), iNb = col(/^Nb\.$/), iMin = col(/Retards en minutes/), iInf = col(/^Infirmerie$/, 0);
@@ -155,7 +169,7 @@ App.extracteurPronote = async function () {
   if (document.querySelector("img.img-portrait")) {
     const r = await lireTrombi(); afficher(r, `${Object.keys(r.photos).length} photos récupérées.`); return;
   }
-  if (pageAbsences()) { const r = lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
+  if (pageAbsences()) { const r = await lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
 
   const c0 = combos();
   const periode = c0.find(v => /Trimestre|Semestre/.test(v)) || "";
@@ -179,7 +193,7 @@ App.extracteurPronote = async function () {
   } else bilan.push("photos : page Trombinoscope introuvable");
   if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
     await choisirSemaines();
-    const a = lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
+    const a = await lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
   } else bilan.push("absences : page Récapitulatif introuvable");
   afficher(res, bilan.join(" · ") + ".");
 };
