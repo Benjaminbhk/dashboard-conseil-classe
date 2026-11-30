@@ -190,7 +190,7 @@
   /* ---------- coller depuis Pronote ---------- */
   $("#lien-extracteur").href = App.lienExtracteur();
   $("#lien-extracteur").onclick = ev => { ev.preventDefault(); toast("Glisse ce bouton dans ta barre de favoris, puis utilise-le dans Pronote"); };
-  $("#b-pronote").onclick = () => { if (!DATA) { toast("Importe d'abord le classeur"); return; } $("#modal-pronote").hidden = false; $("#ta-pronote").focus(); };
+  $("#b-pronote").onclick = () => { $("#modal-pronote").hidden = false; $("#ta-pronote").focus(); };
   $("#b-fermer").onclick = () => { $("#modal-pronote").hidden = true; };
   $("#b-copier-script").onclick = async () => {
     const code = "(" + App.extracteurPronote.toString() + ")()";
@@ -200,6 +200,7 @@
   $("#b-appliquer").onclick = async () => {
     try {
       const r = App.importerPronote(DATA, $("#ta-pronote").value);
+      DATA = r.data; // créé à partir du bulletin si aucun classeur n'était importé
       await sauver(); renderAdmin();
       $("#modal-pronote").hidden = true; $("#ta-pronote").value = "";
       toast(`${r.ok} ${r.photos ? "photo(s) ajoutée(s)" : "élève(s) mis à jour"} depuis Pronote` + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
