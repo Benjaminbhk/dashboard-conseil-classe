@@ -63,6 +63,12 @@ App.extracteurPronote = async function () {
   };
   const logoImg = document.querySelector('img[alt*="Logo"]');
   const logo = logoImg ? await enDataURL(logoImg, 600, "image/png") : null;
+  // petit bandeau d'avancement (l'extraction complète prend quelques minutes)
+  let bandeau;
+  function etat(msg) {
+    if (!bandeau) { bandeau = document.createElement("div"); bandeau.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;background:#1f4fd1;color:#fff;padding:8px 16px;border-radius:8px;font:14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)"; document.body.appendChild(bandeau); }
+    bandeau.textContent = msg; bandeau.hidden = !msg;
+  }
   function afficher(res, resume) {
     const json = JSON.stringify(res);
     const box = document.createElement("div");
@@ -132,9 +138,15 @@ App.extracteurPronote = async function () {
   const resumeAbs = r => `absences, retards et infirmerie${r.du ? ` du ${r.du} au ${r.au}` : ""} (${Object.keys(r.eleves).length} élève(s) concerné(s), toutes classes)`;
 
   // ouvre une page du menu Pronote (lecture seule) et attend qu'elle soit prête
-  async function aller(libelle, pret) {
-    const el = [...document.querySelectorAll("[role=menuitem], [role=treeitem], li, a, div, span")]
-      .filter(e => (e.innerText || "").trim() === libelle).pop();
+  async function aller(libelle, pret, rubrique) {
+    const chercher = () => [...document.querySelectorAll("[role=menuitem], [role=treeitem], li, a, div, span")]
+      .filter(e => (e.innerText || e.textContent || "").trim() === libelle).pop();
+    let el = chercher();
+    if (!el && rubrique) { // sous-menu pas encore affiché : on ouvre d'abord la rubrique (ex. « Bulletins »)
+      const r = [...document.querySelectorAll("[role=menuitem], [role=treeitem], [role=tab], li")]
+        .filter(e => (e.innerText || e.textContent || "").trim().split("\n")[0].trim() === rubrique).pop();
+      if (r) { appuyer(r); await sleep(1200); el = chercher(); }
+    }
     if (!el) return false;
     appuyer(el);
     for (let k = 0; k < 40; k++) { await sleep(500); if (pret()) { await sleep(1500); return true; } }
@@ -167,6 +179,87 @@ App.extracteurPronote = async function () {
     await sleep(3000);
   }
 
+
+  // Bulletins de fin de 3e : menu « Anciens bulletins ». Pour chaque élève de la classe, on prend le PDF
+  // « Bulletin de notes - Trimestre 3 - 3… » le plus récent (que Pronote génère sur demande, comme le bouton
+  // « Voir le PDF »). Le PDF est gardé tel quel (base64) et lu ensuite DANS l'appli.
+  const normN = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+  const pageAnciens = () => /Anciens bulletins/.test(document.title) && !!document.querySelector("[role=treegrid]");
+  const enBase64 = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).replace(/^data:[^,]*,/, "")); f.onerror = () => r(null); f.readAsDataURL(blob); });
+  const boutonTexte = re => [...document.querySelectorAll("button,[role=button]")].find(b => re.test((b.innerText || b.getAttribute("aria-label") || "").trim()) && b.offsetParent);
+  async function pdf3e(cellule, nomEleve) {
+    await fermerFenetres(false);
+    document.querySelectorAll(".titre-principal").forEach(e => { e.__vu = 1; });
+    appuyer(cellule);
+    let doc = null;
+    for (let k = 0; k < 16 && !doc; k++) {
+      await sleep(400);
+      const neufs = [...document.querySelectorAll(".titre-principal")].filter(e => !e.__vu);
+      if (neufs.length) { await sleep(400); doc = [...document.querySelectorAll(".titre-principal")].find(e => !e.__vu && /^Bulletin de notes - Trimestre 3 - 3/.test(e.textContent.trim())) || "aucun"; }
+    }
+    if (!doc || doc === "aucun") return null;
+    const urls = [], o = window.open;
+    window.open = u => { urls.push(String(u)); const loc = {}; Object.defineProperty(loc, "href", { set(v) { urls.push(String(v)); }, get() { return ""; } });
+      return { closed: false, document: { write() {}, close() {} }, close() {}, focus() {}, location: loc }; };
+    try {
+      appuyer(doc.closest(".liste_contenu_ligne") || doc);
+      let b; for (let k = 0; k < 20 && !b; k++) { await sleep(400); b = boutonTexte(/^Voir le PDF$/); }
+      if (!b) return null;
+      appuyer(b);
+      let u; for (let k = 0; k < 30 && !u; k++) { await sleep(400); u = urls.find(x => /\.pdf(\?|$)/i.test(x)); }
+      if (!u) return null;
+      // garde-fou : le fichier porte le nom de l'élève
+      if (!normN(decodeURIComponent(u.split("?")[0].split("/").pop())).startsWith(normN(nomEleve))) return null;
+      const rep = await fetch(new URL(u, location.href), { credentials: "include" });
+      if (!rep.ok) return null;
+      return await enBase64(await rep.blob());
+    } catch (e) { return null; }
+    finally {
+      window.open = o;
+      await fermerFenetres(true);
+    }
+  }
+  // ferme les fenêtres ouvertes (choix du PDF, puis « Ce lien est valide pendant 100 secondes »)
+  async function fermerFenetres(attendre) {
+    const ouvertes = () => [...document.querySelectorAll("[role=dialog],[role=alertdialog]")].filter(d => d.offsetParent);
+    for (let k = 0; k < (attendre ? 12 : 4); k++) {
+      await sleep(400);
+      for (const d of ouvertes()) {
+        const f = [...d.querySelectorAll("button,[role=button]")].find(b => /^(Fermer|Annuler)$/.test((b.innerText || b.getAttribute("aria-label") || "").trim()));
+        if (f) appuyer(f);
+      }
+      if (!ouvertes().length && k >= 2) break;
+    }
+  }
+  async function lireAnciens(noms) {
+    const grille = document.querySelector("[role=treegrid]");
+    const reste = new Map(noms.map(n => [normN(n), n])), pdfs = {};
+    const visibles = () => [...grille.querySelectorAll("[role=row]")].map(r => {
+      const c = (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean).map(id => document.getElementById(id))[0];
+      return c && { c, n: normN(c.textContent) };
+    }).filter(Boolean);
+    const cle = n => reste.has(n) ? n : [...reste.keys()].find(k => n.startsWith(k + " ") || k.startsWith(n + " "));
+    let fait = 0;
+    const traiter = async () => {
+      // la liste est redessinée après chaque clic : on recherche la ligne à chaque fois
+      for (let v; (v = visibles().find(x => cle(x.n)));) {
+        const k = cle(v.n), nomP = reste.get(k); reste.delete(k);
+        etat(`Bulletins de fin de 3e : ${++fait}/${noms.length}…`);
+        const p = await pdf3e(v.c, v.n); if (p) pdfs[nomP] = p;
+      }
+    };
+    await traiter();
+    const defil = [...document.querySelectorAll("[role=presentation]")]
+      .filter(e => (e.contains(grille) || grille.contains(e)) && e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))
+      .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+    if (defil) for (let passe = 0; passe < 2 && reste.size; passe++) {
+      for (let y = 0; y <= defil.scrollHeight && reste.size; y += defil.clientHeight * 0.6) {
+        defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(350 + passe * 300); await traiter();
+      }
+    }
+    return pdfs;
+  }
+
   if (document.querySelector("img.img-portrait")) {
     const r = await lireTrombi(); afficher(r, `${Object.keys(r.photos).length} photos récupérées.`); return;
   }
@@ -178,6 +271,7 @@ App.extracteurPronote = async function () {
   const res = { source: "pronote-bulletin", classe: c0[0] || "", periode, extrait_le: new Date().toISOString(), logo, eleves: {} };
   if (/De la classe/.test(nom())) { const n = nom(); appuyer(suivant()); await attendreChangement(n); }
   for (let i = 0; i < 60; i++) {
+    etat(`Bulletin : ${Object.keys(res.eleves).length + 1} élève(s) lu(s)…`);
     await sleep(1200);
     const n = nom();
     if (!n || /De la classe/.test(n) || res.eleves[n]) break;
@@ -188,14 +282,22 @@ App.extracteurPronote = async function () {
   }
   // puis, dans la foulée : photos (Trombinoscope) et assiduité (Appel et suivi → Récapitulatif)
   const bilan = [`${Object.keys(res.eleves).length} élèves extraits du bulletin (${res.classe}, ${res.periode})`];
+  etat("Photos (Trombinoscope)…");
   if (await aller("Trombinoscope", () => /Trombinoscope/.test(document.title) && document.querySelectorAll("[role=combobox]").length > 0)) {
     await choisirClasse(res.classe);
     const t = await lireTrombi(); res.photos = t.photos; bilan.push(`${Object.keys(t.photos).length} photos`);
   } else bilan.push("photos : page Trombinoscope introuvable");
+  etat("Absences, retards, infirmerie…");
   if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
     await choisirSemaines();
     const a = await lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
   } else bilan.push("absences : page Récapitulatif introuvable");
+  etat("Bulletins de fin de 3e…");
+  if (await aller("Anciens bulletins", pageAnciens, "Bulletins")) {
+    const b3 = await lireAnciens(Object.keys(res.eleves)); res.bulletins3 = b3;
+    bilan.push(`${Object.keys(b3).length} bulletins de fin de 3e`);
+  } else bilan.push("fin de 3e : page Anciens bulletins introuvable");
+  etat("");
   afficher(res, bilan.join(" · ") + ".");
 };
 
@@ -264,5 +366,14 @@ App.importerPronote = function (data, texte) {
   const r = { ok, inconnus, data };
   if (obj.photos) r.photos = App.importerPronote(data, { source: "pronote-trombi", photos: obj.photos }).ok;
   if (obj.absences) r.absences = App.importerPronote(data, obj.absences).ok;
+  // fin de 3e : bulletins du 3e trimestre de 3e déjà lus dans l'appli (voir bulletin3e.js)
+  if (obj.troisieme) {
+    let n = 0;
+    for (const [nomP, x] of Object.entries(obj.troisieme)) {
+      const e = trouver(nomP); if (!e || !x) continue;
+      Object.assign(e, { notes3: x.notes3 || {}, appr3: x.appr3 || [], globale3: x.globale3 || "", classe3: x.classe3 || "", abs3: x.abs3 || "" }); n++;
+    }
+    data.meta.troisieme_le = obj.extrait_le; r.troisieme = n;
+  }
   return r;
 };
