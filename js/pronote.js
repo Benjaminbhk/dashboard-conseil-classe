@@ -117,16 +117,30 @@ App.importerPronote = function (data, texte) {
   let obj;
   try { obj = JSON.parse(texte.trim()); } catch (e) { throw new Error("le texte collé n'est pas celui produit par l'extracteur"); }
   if (!["pronote-bulletin", "pronote-trombi"].includes(obj.source)) throw new Error("le texte collé n'est pas celui produit par l'extracteur");
+  // sans classeur importé : la classe est créée à partir des élèves extraits du bulletin
+  if (!data) {
+    if (obj.source !== "pronote-bulletin") throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
+    const an = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+    data = { meta: { classe: obj.classe || "Classe", periode: obj.periode || "Trimestre 1", annee: `${an}-${an + 1}`, source: "pronote", importe_le: new Date().toISOString() }, eleves: [] };
+  }
   if (obj.logo) data.meta.logo = obj.logo;
   const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
   let ok = 0; const inconnus = [];
   const trouver = nomP => { const k = norm(nomP); return data.eleves.find(e => k === norm(e.nom + " " + e.prenom) || k.startsWith(norm(e.nom + " " + e.prenom) + " ")); };
   if (obj.source === "pronote-trombi") {
     for (const [nomP, photo] of Object.entries(obj.photos || {})) { const e = trouver(nomP); if (e) { e.photo = photo; ok++; } else inconnus.push(nomP); }
-    return { ok, inconnus, photos: true };
+    return { ok, inconnus, photos: true, data };
   }
   for (const [nomP, x] of Object.entries(obj.eleves || {})) {
-    const e = trouver(nomP);
+    let e = trouver(nomP);
+    if (!e && data.meta.source === "pronote") { // classe créée depuis Pronote : on ajoute l'élève
+      const mots = String(nomP).trim().split(/\s+/);
+      let k = 0; while (k < mots.length - 1 && /\p{Lu}/u.test(mots[k]) && mots[k] === mots[k].toUpperCase()) k++;
+      e = { id: "pronote:" + norm(nomP).toLowerCase().replace(/ /g, "_"), nom: mots.slice(0, Math.max(k, 1)).join(" "),
+        prenom: mots[Math.max(k, 1)] || "", options: [], notes2: {}, notes3: {}, classe3: "", abs2: null, abs3: "",
+        globale3: "", appr3: [], appr2: [] };
+      data.eleves.push(e);
+    }
     if (!e) { inconnus.push(nomP); continue; }
     for (const [m, v] of Object.entries(x.notes || {})) e.notes2[m] = App.num(v);
     e.appr2 = x.appr || [];
@@ -135,5 +149,5 @@ App.importerPronote = function (data, texte) {
     ok++;
   }
   data.meta.pronote_le = obj.extrait_le;
-  return { ok, inconnus };
+  return { ok, inconnus, data };
 };
