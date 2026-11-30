@@ -141,15 +141,25 @@
     });
   }
 
-  async function importerXlsx(file) {
+  /* Fin de 3e (utile au T1) : Pronote de cette année ne la donne pas ; on la lit dans le classeur « Suivi des élèves »
+     et on n'en garde que les données de 3e (notes, appréciations, classe), rattachées aux élèves par leur nom. */
+  async function importer3e(file) {
+    if (!DATA) { toast("Commence par « Importer depuis Pronote »"); return; }
     try {
-      const buf = await file.arrayBuffer();
-      const nouveau = App.importXlsx(buf, DATA?.meta?.periode || "Trimestre 1");
-      DATA = App.fusionner(DATA, nouveau);
+      const src = App.importXlsx(await file.arrayBuffer(), DATA.meta.periode || "Trimestre 1");
+      const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+      let ok = 0;
+      DATA.eleves.forEach(e => {
+        const x = src.eleves.find(y => norm(y.nom) === norm(e.nom) && norm(y.prenom).split(" ")[0] === norm(e.prenom).split(" ")[0]);
+        if (!x) return;
+        Object.assign(e, { notes3: x.notes3, appr3: x.appr3, globale3: x.globale3, classe3: x.classe3, abs3: x.abs3 }); ok++;
+      });
+      DATA.meta.troisieme_le = new Date().toISOString();
       await sauver(); renderAdmin();
-      toast(`${DATA.eleves.length} élèves importés`);
-    } catch (err) { console.error(err); toast("Import impossible : " + err.message); }
+      toast(`Fin de 3e ajoutée pour ${ok} élève(s) sur ${DATA.eleves.length}`);
+    } catch (err) { console.error(err); toast("Lecture du classeur impossible : " + err.message); }
   }
+  $("#f-3e").onchange = ev => { if (ev.target.files[0]) importer3e(ev.target.files[0]); ev.target.value = ""; };
 
   async function importerJson(file) {
     try {
@@ -159,7 +169,7 @@
         let n = 0;
         DATA.eleves.forEach(e => { if (obj[e.id]) { e.syn = Object.assign({}, e.syn, obj[e.id]); n++; } });
         toast(`${n} synthèse(s) importée(s)`);
-      } else throw new Error("commence par coller le bulletin");
+      } else throw new Error("commence par « Importer depuis Pronote »");
       await sauver(); renderAdmin();
     } catch (err) { toast("Fichier non reconnu : " + err.message); }
   }
@@ -169,7 +179,7 @@
      (« BARDES Quentin.jpg », « quentin_bardes.png »…). Les photos restent dans le navigateur. */
   const normNom = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
   async function importerPhotos(files) {
-    if (!DATA) { toast("Commence par coller le bulletin"); return; }
+    if (!DATA) { toast("Commence par « Importer depuis Pronote »"); return; }
     let ok = 0; const inconnus = [];
     for (const f of files) {
       const mots = new Set(normNom(f.name.replace(/\.[^.]+$/, "")).split(" "));
@@ -184,30 +194,13 @@
   /* ---------- coller depuis Pronote ---------- */
   $("#lien-extracteur").href = App.lienExtracteur();
   $("#lien-extracteur").onclick = ev => { ev.preventDefault(); toast("Glisse ce bouton dans ta barre de favoris, puis utilise-le dans Pronote"); };
-  // trois boutons de collage : bleus tant que la page correspondante n'a pas été collée, blancs ensuite
-  const COLLER = {
-    bulletin: { titre: "1. Coller le bulletin", fait: d => d?.meta?.pronote_le, etapes: [
-      "Dans Pronote, ouvre <b>Bilan périodique de l'élève et de la classe</b>, choisis la classe et le trimestre.",
-      "Clique sur le favori <b>📋 Extraire Pronote</b> et attends environ 1 minute : il passe d'un élève à l'autre (notes, appréciations, vie scolaire). Il ne modifie rien.",
-      "Copie le texte qui s'affiche et colle-le ci-dessous. La classe est créée si besoin."] },
-    trombi: { titre: "2. Coller le trombinoscope", fait: d => d?.meta?.photos_le, etapes: [
-      "Dans Pronote, ouvre <b>Trombinoscope</b> et choisis la classe.",
-      "Clique sur le favori <b>📋 Extraire Pronote</b> : il prend les photos et le logo du lycée en quelques secondes.",
-      "Copie le texte qui s'affiche et colle-le ci-dessous."] },
-    absences: { titre: "3. Coller absences, retards, infirmerie", fait: d => d?.meta?.absences_le, etapes: [
-      "Dans Pronote, ouvre <b>Appel et suivi → Récapitulatif des absences, retards et passages à l'infirmerie</b>.",
-      "Clique sur le favori <b>📋 Extraire Pronote</b> : il sélectionne toutes les semaines consultables jusqu'à aujourd'hui et lit tout le tableau (environ 15 secondes).",
-      "Copie le texte qui s'affiche et colle-le ci-dessous. Les élèves des autres classes sont ignorés."] },
-  };
+  // bouton bleu tant que rien n'a été importé de Pronote, blanc ensuite (comme les autres)
   function majBoutons() {
-    document.querySelectorAll(".btn.colle").forEach(b => b.classList.toggle("sec", !!COLLER[b.dataset.type].fait(DATA)));
+    $("#b-pronote").classList.toggle("sec", !!DATA?.meta?.pronote_le);
+    $("#b-3e").classList.toggle("sec", !!DATA?.meta?.troisieme_le);
+    $("#b-3e").firstChild.textContent = DATA?.meta?.troisieme_le ? "fin de 3e importée ✓ (changer de classeur)" : "choisir le classeur « Suivi des élèves » (.xlsx)";
   }
-  document.querySelectorAll(".btn.colle").forEach(b => b.onclick = () => {
-    const c = COLLER[b.dataset.type];
-    $("#modal-titre").textContent = c.titre;
-    $("#modal-etapes").innerHTML = c.etapes.map(x => `<li>${x}</li>`).join("");
-    $("#modal-pronote").hidden = false; $("#ta-pronote").focus();
-  });
+  $("#b-pronote").onclick = () => { $("#modal-pronote").hidden = false; $("#ta-pronote").focus(); };
   $("#b-effacer").onclick = async () => {
     if (!confirm("Effacer toutes les données gardées dans ce navigateur (notes, appréciations, photos, absences, synthèses) ? Pense à « Sauvegarder (.json) » avant si tu veux les garder.")) return;
     await App.store.effacer(); DATA = null; sel = null; renderAdmin(); toast("Toutes les données ont été effacées de ce navigateur");
@@ -244,7 +237,8 @@
     if (images.length) importerPhotos(images);
     for (const f of ev.dataTransfer.files) {
       if (f.type.startsWith("image/")) continue;
-      if (/\.json$/i.test(f.name)) importerJson(f);
+      if (/\.xlsx$/i.test(f.name)) importer3e(f);
+      else if (/\.json$/i.test(f.name)) importerJson(f);
       else toast("Format non pris en charge : " + f.name);
     }
   });

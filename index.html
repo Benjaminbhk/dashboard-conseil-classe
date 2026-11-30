@@ -4,27 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conseil de classe</title>
-<link rel="stylesheet" href="css/present.css?v=20261130h">
-<link rel="stylesheet" href="css/admin.css?v=20261130h">
+<link rel="stylesheet" href="css/present.css?v=20261130i">
+<link rel="stylesheet" href="css/admin.css?v=20261130i">
 </head>
 <body>
 <!-- Mode administration -->
 <div id="admin">
   <div class="barre">
-    <div class="titre">Conseil de classe <span id="meta-titre"></span><small class="version">version du 30/11, 21 h 30</small></div>
+    <div class="titre">Conseil de classe <span id="meta-titre"></span><small class="version">version du 30/11, 21 h 40</small></div>
     <div class="actions">
-      <button class="btn colle" id="b-c-bulletin" data-type="bulletin">1. Coller le bulletin</button>
-      <button class="btn colle" id="b-c-trombi" data-type="trombi">2. Coller le trombinoscope</button>
-      <button class="btn colle" id="b-c-absences" data-type="absences">3. Coller absences, retards, infirmerie</button>
+      <button class="btn" id="b-pronote">Importer depuis Pronote</button>
       <button class="btn sec" id="b-export">Sauvegarder (.json)</button>
       <label class="btn sec">Restaurer / synthèses<input type="file" id="f-json" accept=".json" hidden></label>
       <button class="btn sec danger" id="b-effacer" title="Efface toutes les données gardées dans ce navigateur">Tout effacer</button>
       <button class="btn go" id="b-present">▶ Présenter</button>
     </div>
   </div>
+  <div class="confidentialite">🔒 <b>Données uniquement dans ce navigateur, sur cet ordinateur.</b> Rien n'est envoyé sur Internet : ni à un serveur de l'appli, ni à GitHub, ni à un service tiers. L'appli ne fait que s'afficher depuis GitHub Pages ; notes, appréciations, photos et absences sont traitées et stockées localement. « Tout effacer » les supprime ; un fichier « Sauvegarder (.json) » contient des données d'élèves : à garder en lieu sûr.</div>
   <div id="vide" class="vide">
     <h1>Aucune donnée pour l'instant</h1>
-    <p>Commence par <b>1. Coller le bulletin</b> : la classe est créée à partir de Pronote. Puis le trombinoscope (photos et logo) et les absences.<br>
+    <p>Clique sur <b>Importer depuis Pronote</b> : un seul passage du favori récupère notes, appréciations, photos, absences, retards et passages à l'infirmerie.<br>
     Les données restent dans ce navigateur, sur cet ordinateur : rien n'est envoyé sur Internet.</p>
   </div>
   <div id="contenu" hidden>
@@ -40,12 +39,20 @@
   <div id="toast"></div>
   <div id="modal-pronote" class="modal" hidden>
     <div class="modal-box">
-      <h2 id="modal-titre">Coller depuis Pronote</h2>
+      <h2>Importer depuis Pronote</h2>
       <p class="aide">À faire une seule fois : glisse ce bouton dans ta barre de favoris →
         <a id="lien-extracteur" class="btn sec petit" href="#">📋 Extraire Pronote</a>
-        <small>(si la barre est masquée : Ctrl+Maj+B, ou Cmd+Maj+B sur Mac). C'est le même favori pour les trois pages.</small></p>
-      <ol class="aide" id="modal-etapes"></ol>
+        <small>(si la barre est masquée : Ctrl+Maj+B, ou Cmd+Maj+B sur Mac)</small></p>
+      <ol class="aide">
+        <li>Dans Pronote, ouvre <b>Bilan périodique de l'élève et de la classe</b>, choisis la classe et le trimestre.</li>
+        <li>Clique sur le favori <b>📋 Extraire Pronote</b> et ne touche à rien pendant environ 1 minute : il passe d'un élève à l'autre, puis va seul sur le <b>Trombinoscope</b> (photos, logo) et sur le <b>Récapitulatif des absences, retards et passages à l'infirmerie</b>. Il ne modifie rien dans Pronote.</li>
+        <li>Copie le texte qui s'affiche et colle-le ci-dessous, puis « Appliquer ».</li>
+        <li><b>Au 1er trimestre seulement</b>, pour la comparaison avec la fin de 3e (que Pronote ne donne pas) :
+          <label class="btn petit" id="b-3e">choisir le classeur « Suivi des élèves » (.xlsx)<input type="file" id="f-3e" accept=".xlsx" hidden></label>
+          <small>seules ses données de 3e sont lues.</small></li>
+      </ol>
       <p class="aide"><small>Si le favori ne fait rien : <button class="lienbtn" id="b-copier-script">copier le script</button>, puis dans Pronote ouvre la console (F12 → Console), colle et appuie sur Entrée.</small></p>
+      <p class="aide"><small>🔒 Le texte collé reste dans ce navigateur : il n'est envoyé nulle part.</small></p>
       <textarea id="ta-pronote" placeholder="Colle ici le texte copié depuis Pronote"></textarea>
       <div class="ligne-btn"><button class="btn" id="b-appliquer">Appliquer</button><button class="btn sec" id="b-fermer">Fermer</button></div>
     </div>
@@ -58,12 +65,13 @@
   <div id="liste"><div></div></div>
 </div>
 
-<script src="js/config.js?v=20261130h"></script>
-<script src="js/import-xlsx.js?v=20261130h"></script>
-<script src="js/model.js?v=20261130h"></script>
-<script src="js/store.js?v=20261130h"></script>
-<script src="js/present.js?v=20261130h"></script>
-<script src="js/pronote.js?v=20261130h"></script>
-<script src="js/app.js?v=20261130h"></script>
+<script src="vendor/xlsx.core.min.js?v=20261130i"></script>
+<script src="js/config.js?v=20261130i"></script>
+<script src="js/import-xlsx.js?v=20261130i"></script>
+<script src="js/model.js?v=20261130i"></script>
+<script src="js/store.js?v=20261130i"></script>
+<script src="js/present.js?v=20261130i"></script>
+<script src="js/pronote.js?v=20261130i"></script>
+<script src="js/app.js?v=20261130i"></script>
 </body>
 </html>

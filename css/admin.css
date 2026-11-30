@@ -62,3 +62,5 @@ ol.aide{padding-left:20px}
 .lienbtn{background:none;border:none;color:#1f4fd1;text-decoration:underline;cursor:pointer;font:inherit;padding:0}
 #ta-pronote{width:100%;box-sizing:border-box;min-height:120px;font:12px monospace;border:1px solid #d4d8de;border-radius:8px;padding:8px;margin-top:6px}
 .version{font-size:11px;color:#b0b5bd;margin-left:10px;font-weight:400}
+
+.confidentialite{margin:10px 20px 0;padding:8px 14px;border-radius:8px;background:#eef7f0;border:1px solid #b9dcc3;color:#245c36;font-size:13px;line-height:1.45}
