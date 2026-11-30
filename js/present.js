@@ -67,22 +67,31 @@ window.App = window.App || {};
     return m ? parseFloat(m[1].replace(",", ".")) : null;
   };
   const lireRet = t => { t = String(t || ""); if (/aucun retard/i.test(t)) return 0; const m = t.match(/retards?\s*:\s*(\d+)/i) || t.match(/(\d+)\s*retards?/i); return m ? +m[1] : null; };
-  // T1 de 2nde : récapitulatif des absences du classeur (avec ses dates), sinon texte « Vie scolaire » du bulletin Pronote
+  const lireRetNJ = t => { const m = String(t || "").match(/retards?[^·]*?dont\s*(\d+)\s*non\s*justifi/i); return m ? +m[1] : null; };
+  const pluriel = (n, mot) => `${mot}${n > 1 ? "s" : ""}`;
+  /* Assiduité du T1 de 2nde : absences puis retards, chacun sur sa ligne.
+     Absences : récapitulatif du classeur (avec ses dates), sinon texte « Vie scolaire » du bulletin Pronote.
+     Retards : même source que les absences (classeur), sinon bulletin Pronote ; non affichés s'ils ne sont renseignés nulle part. */
   function assiduite(e) {
-    const n = x => x == null || x === "" ? 0 : parseFloat(String(x).replace(",", ".")) || 0;
-    let d, nj = 0, just = null, ret, per = "", brut = "";
+    const vide = x => x == null || String(x).trim() === "";
+    const n = x => vide(x) ? 0 : parseFloat(String(x).replace(",", ".")) || 0;
+    let d = null, nj = 0, just = null, ret = null, retNJ = null, per = "", brut = "";
     if (e.abs2) {
-      const a = e.abs2; d = n(a.demi_journees); nj = n(a.non_just); ret = n(a.retards);
-      just = a.just != null && a.just !== "" ? n(a.just) : Math.max(0, d - nj);
+      const a = e.abs2; d = n(a.demi_journees); nj = n(a.non_just);
+      just = !vide(a.just) ? n(a.just) : Math.max(0, d - nj);
+      // case vide avec une période renseignée = aucun retard sur la période
+      ret = !vide(a.retards) ? n(a.retards) : a.du ? 0 : null;
       const court = x => String(x || "").replace(/\/20\d\d/, "");
       if (a.du && a.au) per = `du ${court(a.du)} au ${court(a.au)}`;
-    } else if (e.vie2) { d = lireAbs(e.vie2); ret = lireRet(e.vie2); brut = e.vie2; per = "bulletin T1"; }
+    } else if (e.vie2) { d = lireAbs(e.vie2); brut = e.vie2; per = "bulletin T1"; }
+    if (ret == null && e.vie2) { ret = lireRet(e.vie2); retNJ = lireRetNJ(e.vie2); }
     if (d == null && ret == null) return `<div class="assid">${esc(brut || "Pas de récapitulatif d'absences.")}</div>`;
     d = d == null ? null : Math.round(d);
     const alerte = d != null && d > SEUIL_ABS;
-    const txt = d == null ? "" : d === 0 ? "Aucune absence" : `<b>${d}</b> demi-journée${d > 1 ? "s" : ""} d'absence${just != null ? ` (${just} justifiée${just > 1 ? "s" : ""}, ${nj} non justifiée${nj > 1 ? "s" : ""})` : nj ? ` dont ${nj} non justifiée${nj > 1 ? "s" : ""}` : ""}`;
-    const r = ret == null ? "" : ret === 0 ? "aucun retard" : `<b>${ret}</b> retard${ret > 1 ? "s" : ""}`;
-    return `<div class="assid${alerte ? " alerte" : ""}">${[txt, r].filter(Boolean).join(", ")}${per ? ` <span class="per">(${esc(per)})</span>` : ""}</div>`;
+    const txtAbs = d == null ? "" : d === 0 ? "Aucune absence" : `<b>${d}</b> ${pluriel(d, "demi-journée")} d'absence${just != null ? ` (${just} ${pluriel(just, "justifiée")}, ${nj} non ${pluriel(nj, "justifiée")})` : nj ? ` dont ${nj} non ${pluriel(nj, "justifiée")}` : ""}`;
+    const txtRet = ret == null ? "" : ret === 0 ? "Aucun retard" : `<b>${ret}</b> ${pluriel(ret, "retard")}${retNJ != null ? ` dont ${retNJ} non ${pluriel(retNJ, "justifié")}` : ""}`;
+    const lignes = [txtAbs && `<div class="${alerte ? "alerte" : ""}">${txtAbs}</div>`, txtRet && `<div>${txtRet}</div>`].filter(Boolean);
+    return `<div class="assid">${lignes.join("")}${per ? `<div class="per">(${esc(per)})</div>` : ""}</div>`;
   }
 
   function graphe(e) {
