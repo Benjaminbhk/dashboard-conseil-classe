@@ -90,9 +90,36 @@ App.extracteurPronote = async function () {
     return;
   }
 
+  // Page « Récapitulatif des absences, retards et passages à l'infirmerie » (Appel et suivi) :
+  // on lit le tableau tel qu'affiché, pour les semaines sélectionnées dans le calendrier (sans les modifier).
+  // Seuls les compteurs sont gardés (pas la date de naissance, le régime ni la bourse).
+  const grille = document.querySelector('[role=treegrid]');
+  if (grille && /absences, retards/i.test(document.title + " " + (document.querySelector("main") || document.body).innerText.slice(0, 3000))) {
+    const lignes = [...grille.querySelectorAll('[role=row]')].map(r => (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean)
+      .map(id => { const c = document.getElementById(id); return c ? (c.textContent || "").replace(/\s+/g, " ").trim() : ""; }));
+    const entetes = lignes.filter((l, i) => [...grille.querySelectorAll('[role=row]')][i].querySelector('[role=columnheader]') || l.some(x => /^(Élèves|Nb Abs|Oui)$/.test(x)));
+    const col = (re, ligne) => { for (const l of entetes.slice(ligne == null ? 0 : ligne, ligne == null ? undefined : ligne + 1)) { const i = l.findIndex(x => re.test(x)); if (i >= 0) return i; } return -1; };
+    const iNom = col(/^Élèves$/), iCl = col(/^Classes$/), iTot = col(/^Total/), iJust = col(/^½ journées justifiées$/),
+      iOui = col(/^Oui$/), iNon = col(/^Non$/), iRet = col(/^Retards$/, 0), iNb = col(/^Nb\.$/), iMin = col(/Retards en minutes/), iInf = col(/^Infirmerie$/, 0);
+    const jOui = iOui >= 0 ? iOui : iJust, jNon = iNon >= 0 ? iNon : iJust + 1, jRet = iNb >= 0 ? iNb : iRet;
+    const sem = [...document.querySelectorAll('.tableJours [role=option][aria-selected=true]')]
+      .map(o => { const t = document.getElementById(o.getAttribute("aria-labelledby")); return t ? t.textContent : ""; })
+      .map(t => t.match(/du (\d\d\/\d\d\/\d{4}) au (\d\d\/\d\d\/\d{4})/)).filter(Boolean);
+    const res = { source: "pronote-absences", extrait_le: new Date().toISOString(), logo,
+      du: sem.length ? sem[0][1] : "", au: sem.length ? sem[sem.length - 1][2] : "", eleves: {} };
+    for (const l of lignes) {
+      if (entetes.includes(l) || !l[iNom] || /^\d+ élèves?$/.test(l[iNom])) continue;
+      res.eleves[l[iNom]] = { classe: l[iCl] || "", demi_journees: l[iTot] || "", just: l[jOui] || "", non_just: l[jNon] || "",
+        retards: l[jRet] || "", retards_min: iMin >= 0 ? l[iMin] || "" : "", infirmerie: iInf >= 0 ? l[iInf] || "" : "" };
+    }
+    const n = Object.keys(res.eleves).length;
+    afficher(res, `${n} élève(s) avec absences, retards ou passages à l'infirmerie${res.du ? ` du ${res.du} au ${res.au}` : ""}. Les élèves absents du tableau n'ont rien sur la période.`);
+    return;
+  }
+
   const c0 = combos();
   const periode = c0.find(v => /Trimestre|Semestre/.test(v)) || "";
-  if (!suivant()) { alert("Ouvre d'abord Bulletins → Bulletin (pour les notes et appréciations) ou Trombinoscope (pour les photos), choisis la classe, puis relance."); return; }
+  if (!suivant()) { alert("Ouvre d'abord Bulletins → Bulletin (notes et appréciations), Trombinoscope (photos) ou Appel et suivi → Récapitulatif des absences, retards et passages à l'infirmerie, choisis la classe ou les semaines, puis relance."); return; }
   const res = { source: "pronote-bulletin", classe: c0[0] || "", periode, extrait_le: new Date().toISOString(), logo, eleves: {} };
   if (/De la classe/.test(nom())) { const n = nom(); appuyer(suivant()); await attendreChangement(n); }
   for (let i = 0; i < 60; i++) {
@@ -116,7 +143,7 @@ App.lienExtracteur = () => "javascript:(" + encodeURIComponent(App.extracteurPro
 App.importerPronote = function (data, texte) {
   let obj;
   try { obj = JSON.parse(texte.trim()); } catch (e) { throw new Error("le texte collé n'est pas celui produit par l'extracteur"); }
-  if (!["pronote-bulletin", "pronote-trombi"].includes(obj.source)) throw new Error("le texte collé n'est pas celui produit par l'extracteur");
+  if (!["pronote-bulletin", "pronote-trombi", "pronote-absences"].includes(obj.source)) throw new Error("le texte collé n'est pas celui produit par l'extracteur");
   // sans classeur importé : la classe est créée à partir des élèves extraits du bulletin
   if (!data) {
     if (obj.source !== "pronote-bulletin") throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
@@ -127,6 +154,19 @@ App.importerPronote = function (data, texte) {
   const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
   let ok = 0; const inconnus = [];
   const trouver = nomP => { const k = norm(nomP); return data.eleves.find(e => k === norm(e.nom + " " + e.prenom) || k.startsWith(norm(e.nom + " " + e.prenom) + " ")); };
+  if (obj.source === "pronote-absences") {
+    // récapitulatif sur une période : un élève de la classe absent du tableau n'a rien sur cette période
+    if (!data.eleves.length) throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
+    const vu = new Set();
+    for (const [nomP, x] of Object.entries(obj.eleves || {})) {
+      const e = trouver(nomP); if (!e) continue; // élèves des autres classes : ignorés
+      e.abs2 = { demi_journees: x.demi_journees, just: x.just, non_just: x.non_just, retards: x.retards, infirmerie: x.infirmerie, du: obj.du, au: obj.au };
+      vu.add(e.id); ok++;
+    }
+    data.eleves.forEach(e => { if (!vu.has(e.id)) e.abs2 = { demi_journees: "", just: "", non_just: "", retards: "", infirmerie: "", du: obj.du, au: obj.au }; });
+    data.meta.absences_le = obj.extrait_le;
+    return { ok, inconnus, absences: true, data };
+  }
   if (obj.source === "pronote-trombi") {
     for (const [nomP, photo] of Object.entries(obj.photos || {})) { const e = trouver(nomP); if (e) { e.photo = photo; ok++; } else inconnus.push(nomP); }
     return { ok, inconnus, photos: true, data };
@@ -143,6 +183,11 @@ App.importerPronote = function (data, texte) {
     }
     if (!e) { inconnus.push(nomP); continue; }
     for (const [m, v] of Object.entries(x.notes || {})) e.notes2[m] = App.num(v);
+    if (data.meta.source === "pronote") { // options déduites des matières du bulletin (sans classeur)
+      const op = Object.keys(x.notes || {}).filter(m => /^(LVB|LVC) |LATIN|EURO|Arts|aéronautique/i.test(m))
+        .map(m => m.replace(/^EURO DNL HG$/, "Section euro (DNL HG)").replace(/^LATIN$/, "Latin").replace(/^(LV[BC]) (\S+)$/, (_, l, n) => `${l} ${n[0]}${n.slice(1).toLowerCase()}`));
+      if (op.length) e.options = op;
+    }
     e.appr2 = x.appr || [];
     if (x.vie) e.vie2 = x.vie;
     if (x.globale) e.globale2 = x.globale;

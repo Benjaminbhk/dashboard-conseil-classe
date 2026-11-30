@@ -203,7 +203,7 @@
       DATA = r.data; // créé à partir du bulletin si aucun classeur n'était importé
       await sauver(); renderAdmin();
       $("#modal-pronote").hidden = true; $("#ta-pronote").value = "";
-      toast(`${r.ok} ${r.photos ? "photo(s) ajoutée(s)" : "élève(s) mis à jour"} depuis Pronote` + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
+      toast(r.absences ? `Absences, retards et infirmerie mis à jour (${r.ok} élève(s) avec au moins un évènement)` : `${r.ok} ${r.photos ? "photo(s) ajoutée(s)" : "élève(s) mis à jour"} depuis Pronote` + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
     } catch (err) { toast("Impossible : " + err.message); }
   };
 
