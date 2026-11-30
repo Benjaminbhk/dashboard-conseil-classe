@@ -11,7 +11,7 @@
 
   /* ---------- rendu admin ---------- */
   function renderAdmin() {
-    recalc();
+    recalc(); majBoutons();
     $("#vide").hidden = !!DATA; $("#contenu").hidden = !DATA;
     if (!DATA) { $("#meta-titre").textContent = ""; return; }
     $("#meta-titre").textContent = `${DATA.meta.classe} · ${DATA.meta.periode} · ${DATA.meta.annee}`;
@@ -159,22 +159,17 @@
         let n = 0;
         DATA.eleves.forEach(e => { if (obj[e.id]) { e.syn = Object.assign({}, e.syn, obj[e.id]); n++; } });
         toast(`${n} synthèse(s) importée(s)`);
-      } else throw new Error("importe d'abord le classeur");
+      } else throw new Error("commence par coller le bulletin");
       await sauver(); renderAdmin();
     } catch (err) { toast("Fichier non reconnu : " + err.message); }
   }
 
-  $("#f-xlsx").onchange = ev => { if (ev.target.files[0]) importerXlsx(ev.target.files[0]); ev.target.value = ""; };
   $("#f-json").onchange = ev => { if (ev.target.files[0]) importerJson(ev.target.files[0]); ev.target.value = ""; };
-  $("#f-logo").onchange = async ev => {
-    const f = ev.target.files[0]; if (!f || !DATA) return;
-    DATA.meta.logo = await imageEnDataURL(f, 600); await sauver(); renderAdmin(); toast("Logo enregistré");
-  };
   /* Photos en lot : chaque fichier est rattaché à l'élève dont le nom et le prénom figurent dans le nom du fichier
      (« BARDES Quentin.jpg », « quentin_bardes.png »…). Les photos restent dans le navigateur. */
   const normNom = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
   async function importerPhotos(files) {
-    if (!DATA) { toast("Importe d'abord le classeur"); return; }
+    if (!DATA) { toast("Commence par coller le bulletin"); return; }
     let ok = 0; const inconnus = [];
     for (const f of files) {
       const mots = new Set(normNom(f.name.replace(/\.[^.]+$/, "")).split(" "));
@@ -185,12 +180,38 @@
     await sauver(); renderAdmin();
     toast(`${ok} photo(s) ajoutée(s)` + (inconnus.length ? ` · non reconnues : ${inconnus.slice(0, 5).join(", ")}${inconnus.length > 5 ? "…" : ""}` : ""));
   }
-  $("#f-photos").onchange = ev => { if (ev.target.files.length) importerPhotos([...ev.target.files]); ev.target.value = ""; };
 
   /* ---------- coller depuis Pronote ---------- */
   $("#lien-extracteur").href = App.lienExtracteur();
   $("#lien-extracteur").onclick = ev => { ev.preventDefault(); toast("Glisse ce bouton dans ta barre de favoris, puis utilise-le dans Pronote"); };
-  $("#b-pronote").onclick = () => { $("#modal-pronote").hidden = false; $("#ta-pronote").focus(); };
+  // trois boutons de collage : bleus tant que la page correspondante n'a pas été collée, blancs ensuite
+  const COLLER = {
+    bulletin: { titre: "1. Coller le bulletin", fait: d => d?.meta?.pronote_le, etapes: [
+      "Dans Pronote, ouvre <b>Bilan périodique de l'élève et de la classe</b>, choisis la classe et le trimestre.",
+      "Clique sur le favori <b>📋 Extraire Pronote</b> et attends environ 1 minute : il passe d'un élève à l'autre (notes, appréciations, vie scolaire). Il ne modifie rien.",
+      "Copie le texte qui s'affiche et colle-le ci-dessous. La classe est créée si besoin."] },
+    trombi: { titre: "2. Coller le trombinoscope", fait: d => d?.meta?.photos_le, etapes: [
+      "Dans Pronote, ouvre <b>Trombinoscope</b> et choisis la classe.",
+      "Clique sur le favori <b>📋 Extraire Pronote</b> : il prend les photos et le logo du lycée en quelques secondes.",
+      "Copie le texte qui s'affiche et colle-le ci-dessous."] },
+    absences: { titre: "3. Coller absences, retards, infirmerie", fait: d => d?.meta?.absences_le, etapes: [
+      "Dans Pronote, ouvre <b>Appel et suivi → Récapitulatif des absences, retards et passages à l'infirmerie</b>.",
+      "Clique sur le favori <b>📋 Extraire Pronote</b> : il sélectionne toutes les semaines consultables jusqu'à aujourd'hui et lit tout le tableau (environ 15 secondes).",
+      "Copie le texte qui s'affiche et colle-le ci-dessous. Les élèves des autres classes sont ignorés."] },
+  };
+  function majBoutons() {
+    document.querySelectorAll(".btn.colle").forEach(b => b.classList.toggle("sec", !!COLLER[b.dataset.type].fait(DATA)));
+  }
+  document.querySelectorAll(".btn.colle").forEach(b => b.onclick = () => {
+    const c = COLLER[b.dataset.type];
+    $("#modal-titre").textContent = c.titre;
+    $("#modal-etapes").innerHTML = c.etapes.map(x => `<li>${x}</li>`).join("");
+    $("#modal-pronote").hidden = false; $("#ta-pronote").focus();
+  });
+  $("#b-effacer").onclick = async () => {
+    if (!confirm("Effacer toutes les données gardées dans ce navigateur (notes, appréciations, photos, absences, synthèses) ? Pense à « Sauvegarder (.json) » avant si tu veux les garder.")) return;
+    await App.store.effacer(); DATA = null; sel = null; renderAdmin(); toast("Toutes les données ont été effacées de ce navigateur");
+  };
   $("#b-fermer").onclick = () => { $("#modal-pronote").hidden = true; };
   $("#b-copier-script").onclick = async () => {
     const code = "(" + App.extracteurPronote.toString() + ")()";
@@ -223,8 +244,7 @@
     if (images.length) importerPhotos(images);
     for (const f of ev.dataTransfer.files) {
       if (f.type.startsWith("image/")) continue;
-      if (/\.xlsx$/i.test(f.name)) importerXlsx(f);
-      else if (/\.json$/i.test(f.name)) importerJson(f);
+      if (/\.json$/i.test(f.name)) importerJson(f);
       else toast("Format non pris en charge : " + f.name);
     }
   });

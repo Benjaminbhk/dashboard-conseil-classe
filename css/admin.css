@@ -7,6 +7,7 @@ body{background:#f6f7f9;margin:0}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .btn{font:inherit;border:1px solid #1f4fd1;background:#1f4fd1;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .btn.sec{background:#fff;color:#1f4fd1}
+.btn.danger{color:#c0392b;border-color:#c0392b}
 .btn.go{background:#16181d;border-color:#16181d}
 .btn.petit{padding:4px 10px;font-size:13px}
 .vide{margin:80px auto;text-align:center;max-width:640px;color:#4a505c;border:3px dashed #d4d8de;border-radius:20px;padding:60px 30px}

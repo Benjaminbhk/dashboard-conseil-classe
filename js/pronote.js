@@ -131,26 +131,6 @@ App.extracteurPronote = async function () {
   }
   const resumeAbs = r => `absences, retards et infirmerie${r.du ? ` du ${r.du} au ${r.au}` : ""} (${Object.keys(r.eleves).length} élève(s) concerné(s), toutes classes)`;
 
-  // ouvre une page du menu Pronote (lecture seule) et attend qu'elle soit prête
-  async function aller(libelle, pret) {
-    const el = [...document.querySelectorAll("[role=menuitem], [role=treeitem], li, a, div, span")]
-      .filter(e => (e.innerText || "").trim() === libelle).pop();
-    if (!el) return false;
-    appuyer(el);
-    for (let k = 0; k < 40; k++) { await sleep(500); if (pret()) { await sleep(1500); return true; } }
-    return false;
-  }
-
-  // Trombinoscope : choisit la classe du bulletin dans la liste déroulante si aucune photo n'est affichée
-  async function choisirClasse(classe) {
-    if (document.querySelectorAll("img.img-portrait").length || !classe) return;
-    for (const cb of document.querySelectorAll("[role=combobox]")) {
-      appuyer(cb); await sleep(800);
-      const o = [...document.querySelectorAll("[role=option]")].filter(x => (x.innerText || "").trim() === classe).pop();
-      if (o) { appuyer(o); for (let k = 0; k < 30; k++) { await sleep(500); if (document.querySelectorAll("img.img-portrait").length) { await sleep(1500); return; } } return; }
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    }
-  }
   // Récapitulatif : sélectionne toutes les semaines consultables jusqu'à la semaine en cours (glisser sur le calendrier)
   async function choisirSemaines() {
     const opts = () => [...document.querySelectorAll(".tableJours [role=option]")];
@@ -170,11 +150,12 @@ App.extracteurPronote = async function () {
   if (document.querySelector("img.img-portrait")) {
     const r = await lireTrombi(); afficher(r, `${Object.keys(r.photos).length} photos récupérées.`); return;
   }
-  if (pageAbsences()) { const r = await lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
+  if (/Trombinoscope/.test(document.title)) { alert("Choisis d'abord la classe dans le trombinoscope, puis relance le favori."); return; }
+  if (pageAbsences()) { await choisirSemaines(); const r = await lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
 
   const c0 = combos();
   const periode = c0.find(v => /Trimestre|Semestre/.test(v)) || "";
-  if (!suivant()) { alert("Ouvre d'abord Bulletins → Bulletin (notes et appréciations), Trombinoscope (photos) ou Appel et suivi → Récapitulatif des absences, retards et passages à l'infirmerie, choisis la classe ou les semaines, puis relance."); return; }
+  if (!suivant()) { alert("Ouvre d'abord dans Pronote : Bilan périodique de l'élève et de la classe (bulletin), Trombinoscope (photos) ou Appel et suivi → Récapitulatif des absences, retards et passages à l'infirmerie, puis relance le favori."); return; }
   const res = { source: "pronote-bulletin", classe: c0[0] || "", periode, extrait_le: new Date().toISOString(), logo, eleves: {} };
   if (/De la classe/.test(nom())) { const n = nom(); appuyer(suivant()); await attendreChangement(n); }
   for (let i = 0; i < 60; i++) {
@@ -186,16 +167,7 @@ App.extracteurPronote = async function () {
     appuyer(b);
     if (!(await attendreChangement(n))) break;
   }
-  // puis, dans la foulée : photos (Trombinoscope) et assiduité (Appel et suivi → Récapitulatif)
   const bilan = [`${Object.keys(res.eleves).length} élèves extraits du bulletin (${res.classe}, ${res.periode})`];
-  if (await aller("Trombinoscope", () => /Trombinoscope/.test(document.title) && document.querySelectorAll("[role=combobox]").length > 0)) {
-    await choisirClasse(res.classe);
-    const t = await lireTrombi(); res.photos = t.photos; bilan.push(`${Object.keys(t.photos).length} photos`);
-  } else bilan.push("photos : page Trombinoscope introuvable");
-  if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
-    await choisirSemaines();
-    const a = await lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
-  } else bilan.push("absences : page Récapitulatif introuvable");
   afficher(res, bilan.join(" · ") + ".");
 };
 
@@ -211,7 +183,7 @@ App.importerPronote = function (data, texte) {
   if (!["pronote-bulletin", "pronote-trombi", "pronote-absences"].includes(obj.source)) throw new Error("le texte collé n'est pas celui produit par l'extracteur");
   // sans classeur importé : la classe est créée à partir des élèves extraits du bulletin
   if (!data) {
-    if (obj.source !== "pronote-bulletin") throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
+    if (obj.source !== "pronote-bulletin") throw new Error("commence par « 1. Coller le bulletin »");
     const an = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1;
     data = { meta: { classe: obj.classe || "Classe", periode: obj.periode || "Trimestre 1", annee: `${an}-${an + 1}`, source: "pronote", importe_le: new Date().toISOString() }, eleves: [] };
   }
@@ -221,7 +193,7 @@ App.importerPronote = function (data, texte) {
   const trouver = nomP => { const k = norm(nomP); return data.eleves.find(e => k === norm(e.nom + " " + e.prenom) || k.startsWith(norm(e.nom + " " + e.prenom) + " ")); };
   if (obj.source === "pronote-absences") {
     // récapitulatif sur une période : un élève de la classe absent du tableau n'a rien sur cette période
-    if (!data.eleves.length) throw new Error("commence par le bulletin (Bulletins → Bulletin) ou importe le classeur");
+    if (!data.eleves.length) throw new Error("commence par « 1. Coller le bulletin »");
     const vu = new Set();
     for (const [nomP, x] of Object.entries(obj.eleves || {})) {
       const e = trouver(nomP); if (!e) continue; // élèves des autres classes : ignorés
@@ -234,6 +206,7 @@ App.importerPronote = function (data, texte) {
   }
   if (obj.source === "pronote-trombi") {
     for (const [nomP, photo] of Object.entries(obj.photos || {})) { const e = trouver(nomP); if (e) { e.photo = photo; ok++; } else inconnus.push(nomP); }
+    data.meta.photos_le = obj.extrait_le || new Date().toISOString();
     return { ok, inconnus, photos: true, data };
   }
   for (const [nomP, x] of Object.entries(obj.eleves || {})) {
