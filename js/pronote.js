@@ -105,9 +105,10 @@ App.extracteurPronote = async function () {
       .filter(e => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))
       .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
     if (defil && Object.keys(parIndex).length < total) {
-      for (let y = 0; y <= defil.scrollHeight && Object.keys(parIndex).length < total; y += defil.clientHeight * 0.8) {
-        defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(250); prendre();
-      }
+      for (let passe = 0; passe < 4 && Object.keys(parIndex).length < total; passe++)
+        for (let y = 0; y <= defil.scrollHeight + defil.clientHeight && Object.keys(parIndex).length < total; y += defil.clientHeight * 0.5) {
+          defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(300 + passe * 300); prendre();
+        }
       defil.scrollTop = 0;
     }
     const lignes = Object.keys(parIndex).sort((a, b) => a - b).map(k => parIndex[k]);
