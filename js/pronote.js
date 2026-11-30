@@ -76,28 +76,28 @@ App.extracteurPronote = async function () {
     box.querySelector("button").onclick = () => box.remove();
   }
 
-  // Page « Trombinoscope » : on récupère les photos de la classe affichée
-  const portraits = [...document.querySelectorAll("img.img-portrait")];
-  if (portraits.length) {
+  // Page « Trombinoscope » : photos de la classe affichée
+  async function lireTrombi() {
+    const portraits = [...document.querySelectorAll("img.img-portrait")];
     const photos = {};
     for (const img of portraits) {
       const n = (img.alt || "").replace(/^Photo de\s*/i, "").trim();
       const d = n && await enDataURL(img, 300);
       if (d) photos[n] = d;
     }
-    const res = { source: "pronote-trombi", extrait_le: new Date().toISOString(), logo, photos };
-    afficher(res, `${Object.keys(photos).length} photos récupérées.`);
-    return;
+    return { source: "pronote-trombi", extrait_le: new Date().toISOString(), logo, photos };
   }
 
   // Page « Récapitulatif des absences, retards et passages à l'infirmerie » (Appel et suivi) :
-  // on lit le tableau tel qu'affiché, pour les semaines sélectionnées dans le calendrier (sans les modifier).
+  // on lit le tableau tel qu'affiché, pour les semaines sélectionnées dans le calendrier.
   // Seuls les compteurs sont gardés (pas la date de naissance, le régime ni la bourse).
-  const grille = document.querySelector('[role=treegrid]');
-  if (grille && /absences, retards/i.test(document.title + " " + (document.querySelector("main") || document.body).innerText.slice(0, 3000))) {
-    const lignes = [...grille.querySelectorAll('[role=row]')].map(r => (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean)
+  const pageAbsences = () => !!document.querySelector('[role=treegrid]') && /absences, retards/i.test(document.title);
+  function lireAbsences() {
+    const grille = document.querySelector('[role=treegrid]');
+    const rows = [...grille.querySelectorAll('[role=row]')];
+    const lignes = rows.map(r => (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean)
       .map(id => { const c = document.getElementById(id); return c ? (c.textContent || "").replace(/\s+/g, " ").trim() : ""; }));
-    const entetes = lignes.filter((l, i) => [...grille.querySelectorAll('[role=row]')][i].querySelector('[role=columnheader]') || l.some(x => /^(Élèves|Nb Abs|Oui)$/.test(x)));
+    const entetes = lignes.filter((l, i) => rows[i].querySelector('[role=columnheader]') || l.some(x => /^(Élèves|Nb Abs|Oui)$/.test(x)));
     const col = (re, ligne) => { for (const l of entetes.slice(ligne == null ? 0 : ligne, ligne == null ? undefined : ligne + 1)) { const i = l.findIndex(x => re.test(x)); if (i >= 0) return i; } return -1; };
     const iNom = col(/^Élèves$/), iCl = col(/^Classes$/), iTot = col(/^Total/), iJust = col(/^½ journées justifiées$/),
       iOui = col(/^Oui$/), iNon = col(/^Non$/), iRet = col(/^Retards$/, 0), iNb = col(/^Nb\.$/), iMin = col(/Retards en minutes/), iInf = col(/^Infirmerie$/, 0);
@@ -105,17 +105,31 @@ App.extracteurPronote = async function () {
     const sem = [...document.querySelectorAll('.tableJours [role=option][aria-selected=true]')]
       .map(o => { const t = document.getElementById(o.getAttribute("aria-labelledby")); return t ? t.textContent : ""; })
       .map(t => t.match(/du (\d\d\/\d\d\/\d{4}) au (\d\d\/\d\d\/\d{4})/)).filter(Boolean);
-    const res = { source: "pronote-absences", extrait_le: new Date().toISOString(), logo,
+    const res = { source: "pronote-absences", extrait_le: new Date().toISOString(),
       du: sem.length ? sem[0][1] : "", au: sem.length ? sem[sem.length - 1][2] : "", eleves: {} };
     for (const l of lignes) {
       if (entetes.includes(l) || !l[iNom] || /^\d+ élèves?$/.test(l[iNom])) continue;
       res.eleves[l[iNom]] = { classe: l[iCl] || "", demi_journees: l[iTot] || "", just: l[jOui] || "", non_just: l[jNon] || "",
         retards: l[jRet] || "", retards_min: iMin >= 0 ? l[iMin] || "" : "", infirmerie: iInf >= 0 ? l[iInf] || "" : "" };
     }
-    const n = Object.keys(res.eleves).length;
-    afficher(res, `${n} élève(s) avec absences, retards ou passages à l'infirmerie${res.du ? ` du ${res.du} au ${res.au}` : ""}. Les élèves absents du tableau n'ont rien sur la période.`);
-    return;
+    return res;
   }
+  const resumeAbs = r => `absences, retards et infirmerie${r.du ? ` du ${r.du} au ${r.au}` : ""} (${Object.keys(r.eleves).length} élève(s) concerné(s), toutes classes)`;
+
+  // ouvre une page du menu Pronote (lecture seule) et attend qu'elle soit prête
+  async function aller(libelle, pret) {
+    const el = [...document.querySelectorAll("[role=menuitem], [role=treeitem], li, a, div, span")]
+      .filter(e => (e.innerText || "").trim() === libelle).pop();
+    if (!el) return false;
+    appuyer(el);
+    for (let k = 0; k < 40; k++) { await sleep(500); if (pret()) { await sleep(1500); return true; } }
+    return false;
+  }
+
+  if (document.querySelector("img.img-portrait")) {
+    const r = await lireTrombi(); afficher(r, `${Object.keys(r.photos).length} photos récupérées.`); return;
+  }
+  if (pageAbsences()) { const r = lireAbsences(); afficher(r, r.du ? resumeAbs(r) : "Aucune semaine sélectionnée dans le calendrier."); return; }
 
   const c0 = combos();
   const periode = c0.find(v => /Trimestre|Semestre/.test(v)) || "";
@@ -131,7 +145,15 @@ App.extracteurPronote = async function () {
     appuyer(b);
     if (!(await attendreChangement(n))) break;
   }
-  afficher(res, `${Object.keys(res.eleves).length} élèves extraits (${res.classe}, ${res.periode}).`);
+  // puis, dans la foulée : photos (Trombinoscope) et assiduité (Appel et suivi → Récapitulatif)
+  const bilan = [`${Object.keys(res.eleves).length} élèves extraits du bulletin (${res.classe}, ${res.periode})`];
+  if (await aller("Trombinoscope", () => document.querySelectorAll("img.img-portrait").length > 0)) {
+    const t = await lireTrombi(); res.photos = t.photos; bilan.push(`${Object.keys(t.photos).length} photos`);
+  } else bilan.push("photos : page Trombinoscope introuvable");
+  if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
+    const a = lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
+  } else bilan.push("absences : page Récapitulatif introuvable");
+  afficher(res, bilan.join(" · ") + ".");
 };
 
 // lien « favori » à glisser dans la barre de favoris
@@ -141,8 +163,8 @@ App.lienExtracteur = () => "javascript:(" + encodeURIComponent(App.extracteurPro
    Les moyennes collées remplacent celles de l'import (les corrections manuelles restent prioritaires) ;
    les appréciations du trimestre sont remplacées par celles de Pronote. */
 App.importerPronote = function (data, texte) {
-  let obj;
-  try { obj = JSON.parse(texte.trim()); } catch (e) { throw new Error("le texte collé n'est pas celui produit par l'extracteur"); }
+  let obj = texte;
+  if (typeof texte === "string") try { obj = JSON.parse(texte.trim()); } catch (e) { throw new Error("le texte collé n'est pas celui produit par l'extracteur"); }
   if (!["pronote-bulletin", "pronote-trombi", "pronote-absences"].includes(obj.source)) throw new Error("le texte collé n'est pas celui produit par l'extracteur");
   // sans classeur importé : la classe est créée à partir des élèves extraits du bulletin
   if (!data) {
@@ -194,5 +216,9 @@ App.importerPronote = function (data, texte) {
     ok++;
   }
   data.meta.pronote_le = obj.extrait_le;
-  return { ok, inconnus, data };
+  // extraction complète : photos et assiduité récupérées dans la foulée
+  const r = { ok, inconnus, data };
+  if (obj.photos) r.photos = App.importerPronote(data, { source: "pronote-trombi", photos: obj.photos }).ok;
+  if (obj.absences) r.absences = App.importerPronote(data, obj.absences).ok;
+  return r;
 };
