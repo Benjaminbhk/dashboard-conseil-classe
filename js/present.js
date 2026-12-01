@@ -20,8 +20,17 @@ window.App = window.App || {};
   const FIN_PROP = /[.;!?,]| (mais|cependant|toutefois|néanmoins|pourtant|en revanche|par contre) /;
   const proposition = ap => { const m = ap.match(FIN_PROP); return (m ? ap.slice(0, m.index) : ap).slice(0, 70); };
   const GARDER = /(poursuiv|continu|mainten|garder|conserv|confirm)[^.;!?]{0,25}$/;
+  App.normTexte = texte => " " + String(texte || "").normalize("NFC").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ") + " ";
+  /* Avec le modèle de tonalité (js/tonalite.js) : si le bout de phrase où se trouve le mot est nettement
+     de tonalité opposée à l'idée trouvée, l'idée passe à son contraire (ou est retirée si elle n'en a pas). */
+  function selonModele(t, i, lib, ton) {
+    const sc = App.tonaliteMap ? App.scoreSegment(t, i) : null;
+    if (sc == null || Math.abs(sc) < App.TONALITE_SEUIL || (sc > 0) === (ton === "+")) return [lib, ton];
+    const c = App.motContraire(lib);
+    return c ? [c, ton === "+" ? "−" : "+"] : null;
+  }
   App.themesTexte = function (texte) {
-    const t = " " + String(texte || "").normalize("NFC").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ") + " ";
+    const t = App.normTexte(texte);
     const trouves = new Map(); // libellé -> ton
     App.THEMES.forEach(([lib, ton, exprs, libNeg]) => {
       exprs.forEach(x => {
@@ -31,8 +40,9 @@ window.App = window.App || {};
           if (debut) {
             const av = t.slice(Math.max(0, i - 40), i), ap = proposition(t.slice(i + x.length, i + x.length + 120));
             const nie = ton === "+" && !GARDER.test(av) && (NEG_AVANT.test(av) || NEG_APRES.test(ap));
-            if (nie && libNeg) trouves.set(libNeg, "−");
-            else if (!nie) trouves.set(lib, ton);
+            const r = nie ? (libNeg ? [libNeg, "−"] : null) : [lib, ton];
+            const m = r && selonModele(t, i, r[0], r[1]);
+            if (m) trouves.set(m[0], m[1]);
           }
           i += x.length;
         }
@@ -50,18 +60,35 @@ window.App = window.App || {};
     (avant || []).forEach(txt => App.themesTexte(txt).forEach((ton, lib) => deja.add(lib)));
     return [...cpt.values()].map(o => ({ ...o, deja: deja.has(o.lib) })).sort((x, y) => y.n - x.n || x.lib.localeCompare(y.lib, "fr"));
   };
+  /* Corrections à la main (clic droit sur un mot-clé, gardées dans e.manuel.mots) :
+     « contraire » = l'idée passe à son pendant (régularité ↔ irrégularité) ; « masque » = mot retiré. */
+  App.motContraire = lib => { const t = App.THEMES.find(x => x[0] === lib && x[3]) || App.THEMES.find(x => x[3] === lib); return t ? (t[0] === lib ? t[3] : t[0]) : null; };
+  const tonDe = lib => { const t = App.THEMES.find(x => x[0] === lib); return t ? t[1] : "−"; };
+  function corriger(th, e) {
+    const man = (e.manuel && e.manuel.mots) || {}, out = new Map();
+    th.forEach(x => {
+      const c = man[x.lib];
+      if (c === "masque") return;
+      const lib = c === "contraire" && App.motContraire(x.lib) ? App.motContraire(x.lib) : x.lib;
+      const y = out.get(lib) || { lib, ton: lib === x.lib ? x.ton : tonDe(lib), n: 0, mats: [], deja: false, src: [], corrige: false };
+      y.n += x.n; y.deja ||= x.deja; y.src.push(x.lib); y.corrige ||= lib !== x.lib;
+      x.mats.forEach(m => y.mats.includes(m) || y.mats.push(m));
+      out.set(lib, y);
+    });
+    return [...out.values()].sort((a, b) => b.n - a.n || a.lib.localeCompare(b.lib, "fr"));
+  }
   function zoneMots(e) {
     const nA = (e.appr2 || []).length;
     if (!nA) return `<div class="attente">Apparaîtront quand les appréciations du trimestre seront saisies.</div>`;
-    const th = App.themes(e.appr2, [...(e.appr3 || []).map(a => a.txt), e.globale3 || ""]);
+    const th = corriger(App.themes(e.appr2, [...(e.appr3 || []).map(a => a.txt), e.globale3 || ""]), e);
     if (!th.length) return `<div class="attente">Aucune idée récurrente dans les ${nA} appréciation(s).</div>`;
     const max = th[0].n;
     // survol : matières concernées ; clic : appréciations qui l'évoquent (voir App.renderAppr)
-    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}" data-lib="${esc(x.lib)}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(26 + 18 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
+    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}${x.corrige ? " corrige" : ""}" data-lib="${esc(x.src.join("|"))}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(26 + 18 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
     const pos = th.filter(x => x.ton === "+").slice(0, 7), neg = th.filter(x => x.ton !== "+").slice(0, 7);
     const deja = th.some(x => x.deja);
     return `${pos.length ? `<div class="mots">${pos.map(puce).join("")}</div>` : ""}${neg.length ? `<div class="mots">${neg.map(puce).join("")}</div>` : ""}
-      <div class="mots-note">chiffre = nombre d'appréciations qui l'évoquent (sur ${nA})${deja ? ` · <i class="mc-3e">3e</i> déjà relevé dans les appréciations de 3e` : ""}</div>`;
+      <div class="mots-note">chiffre = nombre d'appréciations qui l'évoquent (sur ${nA}) · clic droit : corriger${deja ? ` · <i class="mc-3e">3e</i> déjà relevé dans les appréciations de 3e` : ""}</div>`;
   }
 
   /* Panneau des appréciations (touche A, ou clic sur un mot-clé), par-dessus l'écran élève.
@@ -71,7 +98,7 @@ window.App = window.App || {};
   const POLES_APPR = () => [...App.POLES, { id: "autre", nom: "Autres matières" }];
   // met en valeur, dans le texte, les expressions de l'idée « lib » (ou de l'idée positive dont c'est la négation)
   function surligner(txt, lib) {
-    const exprs = App.THEMES.filter(t => t[0] === lib || t[3] === lib).flatMap(t => t[2]);
+    const libs = [].concat(lib), exprs = App.THEMES.filter(t => libs.includes(t[0]) || libs.includes(t[3])).flatMap(t => t[2]);
     txt = String(txt).normalize("NFC");
     const bas = txt.toLowerCase().replace(/[’]/g, "'"), zones = [];
     exprs.forEach(x => {
@@ -106,9 +133,10 @@ window.App = window.App || {};
     } else {
       let titre, liste, lib = null, couleur = "var(--ink)";
       if (vue.type === "mot") {
-        lib = vue.lib; liste = appr.filter(a => App.themesTexte(a.txt).has(lib));
-        const neg = (App.THEMES.find(t => t[0] === lib) || [])[1] === "−" || App.THEMES.some(t => t[3] === lib);
-        titre = `« ${esc(lib)} »`; couleur = neg ? "var(--bad)" : "var(--good)";
+        // vue.lib : idée(s) détectée(s), séparées par « | » ; vue.aff / vue.ton : libellé et couleur affichés (après correction)
+        const libs = vue.lib.split("|"); lib = libs;
+        liste = appr.filter(a => { const f = App.themesTexte(a.txt); return libs.some(l => f.has(l)); });
+        titre = `« ${esc(vue.aff || libs[0])} »`; couleur = (vue.ton || tonDe(libs[0])) === "+" ? "var(--good)" : "var(--bad)";
       } else {
         const p = POLES_APPR().find(x => x.id === vue.id);
         liste = vue.id === "tout" ? appr : appr.filter(a => poleAppr(a) === vue.id);

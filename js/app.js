@@ -7,7 +7,10 @@
   const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600); };
 
   async function sauver() { await App.store.enregistrer(DATA); }
-  function recalc() { M = DATA ? App.calculer(DATA) : null; }
+  function recalc() {
+    App.tonaliteMap = DATA && DATA.meta && DATA.meta.tonaliteActive ? (DATA.tonalite || {}) : null;
+    M = DATA ? App.calculer(DATA) : null;
+  }
 
   /* ---------- rendu admin ---------- */
   function renderAdmin() {
@@ -90,6 +93,7 @@
         <label class="btn sec petit">Photo<input type="file" id="f-photo" accept="image/*" hidden></label>
         ${e.photo ? `<button class="btn sec petit" id="b-nophoto">Retirer la photo</button>` : ""}
         ${e.manuel && Object.keys(e.manuel.notes2 || {}).length ? `<button class="btn sec petit" id="b-reset">Annuler mes corrections de notes</button>` : ""}
+        ${e.manuel && Object.keys(e.manuel.mots || {}).length ? `<button class="btn sec petit" id="b-reset-mots">Annuler mes corrections de mots-clés</button>` : ""}
         <button class="btn go petit" id="b-present-e">▶ Présenter à partir de cet élève</button>
       </div>
       ${appr(e.appr2, "Appréciations de 2nde saisies")}
@@ -110,7 +114,8 @@
     };
     $("#f-photo").onchange = async ev => { const f = ev.target.files[0]; if (!f) return; e.photo = await imageEnDataURL(f, 400); await sauver(); renderAdmin(); };
     if ($("#b-nophoto")) $("#b-nophoto").onclick = async () => { delete e.photo; await sauver(); renderAdmin(); };
-    if ($("#b-reset")) $("#b-reset").onclick = async () => { delete e.manuel; await sauver(); renderAdmin(); toast("Notes de l'import rétablies"); };
+    if ($("#b-reset-mots")) $("#b-reset-mots").onclick = async () => { delete e.manuel.mots; await sauver(); renderAdmin(); toast("Mots-clés détectés rétablis"); };
+    if ($("#b-reset")) $("#b-reset").onclick = async () => { delete e.manuel.notes2; await sauver(); renderAdmin(); toast("Notes de l'import rétablies"); };
     $("#b-present-e").onclick = () => presenter(1 + M.eleves.filter(x => x.gen != null).findIndex(x => x.id === sel));
   }
 
@@ -212,9 +217,51 @@
       DATA = r.data; // créé à partir du bulletin si aucun classeur n'était importé
       await sauver(); renderAdmin();
       $("#modal-pronote").hidden = true; $("#ta-pronote").value = "";
+      if (DATA.meta.tonaliteActive) setTimeout(() => analyser(false), 2800); // nouvelles appréciations : tonalité à jour
       toast(r.absences === true ? `Absences, retards et infirmerie mis à jour (${r.ok} élève(s) avec au moins un évènement)` : r.photos === true ? `${r.ok} photo(s) ajoutée(s)` : `${r.ok} élève(s) mis à jour depuis Pronote` + (r.photos != null ? `, ${r.photos} photo(s)` : "") + (r.absences != null ? ", assiduité mise à jour" : "") + (r.troisieme != null ? `, fin de 3e pour ${r.troisieme} élève(s)` : "") + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
     } catch (err) { toast("Impossible : " + err.message); }
   };
+
+  /* ---------- tonalité des mots-clés (modèle local, js/tonalite.js) ---------- */
+  // différences entre les mots-clés des règles seules et ceux corrigés par le modèle, appréciation par appréciation
+  function diffTonalite() {
+    const lignes = [], carte = DATA.tonalite || {};
+    DATA.eleves.forEach(e => (e.appr2 || []).forEach(a => {
+      App.tonaliteMap = null; const r = App.themesTexte(a.txt);
+      App.tonaliteMap = carte; const m = App.themesTexte(a.txt);
+      const fmt = (mp, x) => `<span class="${mp.get(x) === "+" ? "t-pos" : "t-neg"}">${esc(x)}</span>`;
+      const avant = [...r.keys()].filter(x => !m.has(x)), apres = [...m.keys()].filter(x => !r.has(x));
+      if (avant.length || apres.length) lignes.push(`<tr><td>${esc(e.prenom)} ${esc(e.nom)}<br><small>${esc(App.matiere(a.m).court)}</small></td><td>${avant.map(x => fmt(r, x)).join(", ") || "—"}</td><td>${apres.map(x => fmt(m, x)).join(", ") || "<i>retiré</i>"}</td><td class="t-txt">${esc(a.txt)}</td></tr>`);
+    }));
+    recalc();
+    return lignes.length ? `<table class="t-diff"><tr><th>Élève</th><th>Règles seules</th><th>Avec le modèle</th><th>Appréciation</th></tr>${lignes.join("")}</table>`
+      : `<p class="aide">Aucune différence entre les règles et le modèle${Object.keys(carte).length ? "" : " (pas encore d'analyse)"}.</p>`;
+  }
+  function majTonalite() {
+    if (!DATA) return;
+    const n = Object.keys(DATA.tonalite || {}).length;
+    $("#c-tonalite").checked = !!DATA.meta.tonaliteActive; $("#c-tonalite").disabled = !n;
+    $("#tonalite-etat").textContent = n ? `${n} bouts de phrase analysés. ${DATA.meta.tonaliteActive ? "Couleurs : modèle + règles." : "Couleurs : règles seules."}` : "Pas encore d'analyse.";
+    $("#tonalite-diff").innerHTML = n ? diffTonalite() : "";
+  }
+  let enCours = false;
+  async function analyser(manuel) {
+    if (!DATA || enCours) return;
+    enCours = true; $("#b-analyser").disabled = true;
+    const etat = msg => { $("#tonalite-etat").textContent = msg; if (!manuel) toast(msg); };
+    try {
+      const n = await App.analyserTonalite(DATA, etat);
+      if (manuel && n) DATA.meta.tonaliteActive = true; // 1re analyse : on l'active, la case permet de comparer
+      await sauver(); recalc(); renderAdmin(); majTonalite();
+      if (!manuel && n) toast(`Tonalité : ${n} nouveau(x) bout(s) de phrase analysé(s)`);
+    } catch (err) {
+      console.warn(err); etat("Analyse impossible : " + (err.message || err) + ". Vérifie la connexion (téléchargement du modèle) puis réessaie.");
+    } finally { enCours = false; $("#b-analyser").disabled = false; }
+  }
+  $("#b-tonalite").onclick = () => { if (!DATA) return toast("Importe d'abord les données"); $("#modal-tonalite").hidden = false; majTonalite(); };
+  $("#b-fermer-tonalite").onclick = () => { $("#modal-tonalite").hidden = true; };
+  $("#b-analyser").onclick = () => analyser(true);
+  $("#c-tonalite").onchange = async ev => { DATA.meta.tonaliteActive = ev.target.checked; await sauver(); recalc(); renderAdmin(); majTonalite(); };
 
   $("#b-export").onclick = () => {
     if (!DATA) return;
@@ -274,7 +321,22 @@
     const b = ev.target.closest("[data-vue]");
     if (b) { const v = b.dataset.vue; appr(v === "fermer" ? null : v === "poles" ? { type: "poles" } : { type: "pole", id: v.slice(5) }); return; }
     const mc = ev.target.closest(".mc[data-lib]");
-    if (mc) appr({ type: "mot", lib: mc.dataset.lib });
+    if (mc) appr({ type: "mot", lib: mc.dataset.lib, aff: mc.firstChild.textContent, ton: mc.classList.contains("pos") ? "+" : "−" });
+  };
+  /* clic droit sur un mot-clé : idée détectée → son contraire → masquée → idée détectée (enregistré avec les données) */
+  $("#stage").oncontextmenu = async ev => {
+    const mc = ev.target.closest(".mc[data-lib]"), s = slides()[idx];
+    if (!mc || !s || s.type !== "eleve") return;
+    ev.preventDefault();
+    const e = DATA.eleves.find(x => x.id === s.e.id); if (!e) return;
+    const mots = ((e.manuel ||= {}).mots ||= {});
+    mc.dataset.lib.split("|").forEach(lib => {
+      const c = mots[lib];
+      if (!c) mots[lib] = App.motContraire(lib) ? "contraire" : "masque";
+      else if (c === "contraire") mots[lib] = "masque";
+      else delete mots[lib];
+    });
+    await sauver(); recalc(); show(idx);
   };
   addEventListener("resize", fit);
   addEventListener("keydown", ev => {
