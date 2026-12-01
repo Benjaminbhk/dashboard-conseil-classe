@@ -73,3 +73,10 @@ App.THEMES = [
   ["trop discret", "−", ["discret", "discrète", "réservé", "timide", "effacé"]],
   ["comportement", "−", ["insolen", "impertinen", "irrespect", "inadapté", "inacceptable", "familiarité", "désinvolt"]],
 ];
+
+// nombre au format français (« 12,5 ») -> 12.5 ; null si vide ou non numérique
+App.num = function (v) {
+  if (v == null) return null;
+  const n = parseFloat(String(v).trim().replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+};

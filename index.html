@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conseil de classe</title>
-<link rel="stylesheet" href="css/present.css?v=20261130i">
-<link rel="stylesheet" href="css/admin.css?v=20261130i">
+<link rel="stylesheet" href="css/present.css?v=20261130j">
+<link rel="stylesheet" href="css/admin.css?v=20261130j">
 </head>
 <body>
 <!-- Mode administration -->
 <div id="admin">
   <div class="barre">
-    <div class="titre">Conseil de classe <span id="meta-titre"></span><small class="version">version du 30/11, 21 h 40</small></div>
+    <div class="titre">Conseil de classe <span id="meta-titre"></span><small class="version">version du 30/11, 23 h 20</small></div>
     <div class="actions">
       <button class="btn" id="b-pronote">Importer depuis Pronote</button>
       <button class="btn sec" id="b-export">Sauvegarder (.json)</button>
@@ -45,11 +45,8 @@
         <small>(si la barre est masquée : Ctrl+Maj+B, ou Cmd+Maj+B sur Mac)</small></p>
       <ol class="aide">
         <li>Dans Pronote, ouvre <b>Bilan périodique de l'élève et de la classe</b>, choisis la classe et le trimestre.</li>
-        <li>Clique sur le favori <b>📋 Extraire Pronote</b> et ne touche à rien pendant environ 1 minute : il passe d'un élève à l'autre, puis va seul sur le <b>Trombinoscope</b> (photos, logo) et sur le <b>Récapitulatif des absences, retards et passages à l'infirmerie</b>. Il ne modifie rien dans Pronote.</li>
-        <li>Copie le texte qui s'affiche et colle-le ci-dessous, puis « Appliquer ».</li>
-        <li><b>Au 1er trimestre seulement</b>, pour la comparaison avec la fin de 3e (que Pronote ne donne pas) :
-          <label class="btn petit" id="b-3e">choisir le classeur « Suivi des élèves » (.xlsx)<input type="file" id="f-3e" accept=".xlsx" hidden></label>
-          <small>seules ses données de 3e sont lues.</small></li>
+        <li>Clique sur le favori <b>📋 Extraire Pronote</b> et ne touche à rien pendant 3 à 5 minutes : il passe d'un élève à l'autre, puis va seul sur le <b>Trombinoscope</b> (photos, logo), le <b>Récapitulatif des absences, retards et passages à l'infirmerie</b> et les <b>Anciens bulletins</b> (bulletin du 3e trimestre de 3e, pour la comparaison avec la fin de 3e). Il ne modifie rien dans Pronote.</li>
+        <li>Copie le texte qui s'affiche et colle-le ci-dessous, puis « Appliquer ». Les bulletins de 3e sont lus ici, dans ce navigateur.</li>
       </ol>
       <p class="aide"><small>Si le favori ne fait rien : <button class="lienbtn" id="b-copier-script">copier le script</button>, puis dans Pronote ouvre la console (F12 → Console), colle et appuie sur Entrée.</small></p>
       <p class="aide"><small>🔒 Le texte collé reste dans ce navigateur : il n'est envoyé nulle part.</small></p>
@@ -65,13 +62,12 @@
   <div id="liste"><div></div></div>
 </div>
 
-<script src="vendor/xlsx.core.min.js?v=20261130i"></script>
-<script src="js/config.js?v=20261130i"></script>
-<script src="js/import-xlsx.js?v=20261130i"></script>
-<script src="js/model.js?v=20261130i"></script>
-<script src="js/store.js?v=20261130i"></script>
-<script src="js/present.js?v=20261130i"></script>
-<script src="js/pronote.js?v=20261130i"></script>
-<script src="js/app.js?v=20261130i"></script>
+<script src="js/config.js?v=20261130j"></script>
+<script src="js/model.js?v=20261130j"></script>
+<script src="js/store.js?v=20261130j"></script>
+<script src="js/present.js?v=20261130j"></script>
+<script src="js/bulletin3e.js?v=20261130j"></script>
+<script src="js/pronote.js?v=20261130j"></script>
+<script src="js/app.js?v=20261130j"></script>
 </body>
 </html>

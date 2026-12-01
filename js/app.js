@@ -141,26 +141,6 @@
     });
   }
 
-  /* Fin de 3e (utile au T1) : Pronote de cette année ne la donne pas ; on la lit dans le classeur « Suivi des élèves »
-     et on n'en garde que les données de 3e (notes, appréciations, classe), rattachées aux élèves par leur nom. */
-  async function importer3e(file) {
-    if (!DATA) { toast("Commence par « Importer depuis Pronote »"); return; }
-    try {
-      const src = App.importXlsx(await file.arrayBuffer(), DATA.meta.periode || "Trimestre 1");
-      const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
-      let ok = 0;
-      DATA.eleves.forEach(e => {
-        const x = src.eleves.find(y => norm(y.nom) === norm(e.nom) && norm(y.prenom).split(" ")[0] === norm(e.prenom).split(" ")[0]);
-        if (!x) return;
-        Object.assign(e, { notes3: x.notes3, appr3: x.appr3, globale3: x.globale3, classe3: x.classe3, abs3: x.abs3 }); ok++;
-      });
-      DATA.meta.troisieme_le = new Date().toISOString();
-      await sauver(); renderAdmin();
-      toast(`Fin de 3e ajoutée pour ${ok} élève(s) sur ${DATA.eleves.length}`);
-    } catch (err) { console.error(err); toast("Lecture du classeur impossible : " + err.message); }
-  }
-  $("#f-3e").onchange = ev => { if (ev.target.files[0]) importer3e(ev.target.files[0]); ev.target.value = ""; };
-
   async function importerJson(file) {
     try {
       const obj = JSON.parse(await file.text());
@@ -197,8 +177,6 @@
   // bouton bleu tant que rien n'a été importé de Pronote, blanc ensuite (comme les autres)
   function majBoutons() {
     $("#b-pronote").classList.toggle("sec", !!DATA?.meta?.pronote_le);
-    $("#b-3e").classList.toggle("sec", !!DATA?.meta?.troisieme_le);
-    $("#b-3e").firstChild.textContent = DATA?.meta?.troisieme_le ? "fin de 3e importée ✓ (changer de classeur)" : "choisir le classeur « Suivi des élèves » (.xlsx)";
   }
   $("#b-pronote").onclick = () => { $("#modal-pronote").hidden = false; $("#ta-pronote").focus(); };
   $("#b-effacer").onclick = async () => {
@@ -211,13 +189,30 @@
     try { await navigator.clipboard.writeText(code); toast("Script copié"); }
     catch (e) { $("#ta-pronote").value = code; $("#ta-pronote").select(); toast("Copie le script sélectionné (Ctrl+C), puis efface la zone"); }
   };
+  // bulletins de fin de 3e (PDF Pronote) : lus ici, avec pdf.js, avant d'appliquer le reste
+  async function lire3e(obj) {
+    if (!obj || !obj.bulletins3) return;
+    const t = {}; let n = 0; const total = Object.keys(obj.bulletins3).length;
+    for (const [nomP, b64] of Object.entries(obj.bulletins3)) {
+      toast(`Lecture des bulletins de 3e : ${++n}/${total}…`);
+      try {
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        t[nomP] = await App.lireBulletin3e(bytes);
+      } catch (e) { console.warn("bulletin de 3e illisible", e); }
+    }
+    obj.troisieme = t; delete obj.bulletins3;
+  }
   $("#b-appliquer").onclick = async () => {
     try {
-      const r = App.importerPronote(DATA, $("#ta-pronote").value);
+      let obj;
+      try { obj = JSON.parse($("#ta-pronote").value.trim()); } catch (e) { throw new Error("le texte collé n'est pas celui produit par l'extracteur"); }
+      await lire3e(obj);
+      const r = App.importerPronote(DATA, obj);
       DATA = r.data; // créé à partir du bulletin si aucun classeur n'était importé
       await sauver(); renderAdmin();
       $("#modal-pronote").hidden = true; $("#ta-pronote").value = "";
-      toast(r.absences === true ? `Absences, retards et infirmerie mis à jour (${r.ok} élève(s) avec au moins un évènement)` : r.photos === true ? `${r.ok} photo(s) ajoutée(s)` : `${r.ok} élève(s) mis à jour depuis Pronote` + (r.photos != null ? `, ${r.photos} photo(s)` : "") + (r.absences != null ? ", assiduité mise à jour" : "") + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
+      toast(r.absences === true ? `Absences, retards et infirmerie mis à jour (${r.ok} élève(s) avec au moins un évènement)` : r.photos === true ? `${r.ok} photo(s) ajoutée(s)` : `${r.ok} élève(s) mis à jour depuis Pronote` + (r.photos != null ? `, ${r.photos} photo(s)` : "") + (r.absences != null ? ", assiduité mise à jour" : "") + (r.troisieme != null ? `, fin de 3e pour ${r.troisieme} élève(s)` : "") + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
     } catch (err) { toast("Impossible : " + err.message); }
   };
 
@@ -237,8 +232,7 @@
     if (images.length) importerPhotos(images);
     for (const f of ev.dataTransfer.files) {
       if (f.type.startsWith("image/")) continue;
-      if (/\.xlsx$/i.test(f.name)) importer3e(f);
-      else if (/\.json$/i.test(f.name)) importerJson(f);
+      if (/\.json$/i.test(f.name)) importerJson(f);
       else toast("Format non pris en charge : " + f.name);
     }
   });
