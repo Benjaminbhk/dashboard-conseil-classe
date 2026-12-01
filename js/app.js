@@ -241,11 +241,18 @@
   // les élèves sans aucune note sur la période (départ, arrivée tardive) ne sont pas présentés
   const slides = () => [{ type: "classe" }, ...M.eleves.filter(e => e.gen != null).map(e => ({ type: "eleve", e }))];
   function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080); $("#stage").style.transform = `translate(-50%,-50%) scale(${s})`; }
+  // panneau des appréciations ouvert par-dessus l'écran élève (null = fermé) ; voir App.renderAppr
+  let vueAppr = null;
   function show(i) {
-    const S = slides(); idx = Math.max(0, Math.min(S.length - 1, i));
-    const s = S[idx], pos = `${idx}/${S.length - 1} · ← → · L : liste · Échap : admin`;
+    const S = slides(), avant = idx; idx = Math.max(0, Math.min(S.length - 1, i));
+    const s = S[idx], pos = `${idx}/${S.length - 1} · ← → · L : liste · A : appréciations · Échap : admin`;
     s.type === "classe" ? App.renderClasse($("#stage"), M, pos) : App.renderEleve($("#stage"), M, s.e, pos);
+    // en changeant d'élève, on garde le choix du pôle ; un mot-clé est propre à l'élève, on le referme
+    if (vueAppr && vueAppr.type === "mot" && idx !== avant) vueAppr = null;
+    if (vueAppr && s.type !== "eleve") vueAppr = null;
+    if (vueAppr) App.renderAppr($("#stage"), s.e, vueAppr);
   }
+  function appr(vue) { vueAppr = vue; show(idx); }
   function presenter(i) {
     if (!DATA) return;
     recalc();
@@ -262,6 +269,13 @@
   }
   $("#b-present").onclick = () => presenter(0);
   $("#liste").onclick = ev => { const b = ev.target.closest("button"); if (b) { show(+b.dataset.i); $("#liste").classList.remove("on"); } };
+  $("#stage").onclick = ev => {
+    const s = slides()[idx]; if (!s || s.type !== "eleve") return;
+    const b = ev.target.closest("[data-vue]");
+    if (b) { const v = b.dataset.vue; appr(v === "fermer" ? null : v === "poles" ? { type: "poles" } : { type: "pole", id: v.slice(5) }); return; }
+    const mc = ev.target.closest(".mc[data-lib]");
+    if (mc) appr({ type: "mot", lib: mc.dataset.lib });
+  };
   addEventListener("resize", fit);
   addEventListener("keydown", ev => {
     if ($("#present").hidden) return;
@@ -270,7 +284,10 @@
     else if (["ArrowLeft", "PageUp"].includes(ev.key)) show(idx - 1);
     else if (ev.key === "Home") show(0);
     else if (ev.key.toLowerCase() === "l") L.classList.toggle("on");
-    else if (ev.key === "Escape") { if (L.classList.contains("on")) L.classList.remove("on"); else quitter(); }
+    else if (ev.key.toLowerCase() === "a") { if (slides()[idx].type === "eleve") appr(vueAppr ? null : { type: "poles" }); }
+    else if (ev.key === "Backspace" && vueAppr) { ev.preventDefault(); appr(vueAppr.type === "pole" ? { type: "poles" } : null); }
+    else if (vueAppr && vueAppr.type === "poles" && /^[1-9]$/.test(ev.key)) { const t = $("#stage .ap-tuile:nth-child(" + ev.key + ")"); if (t) t.click(); }
+    else if (ev.key === "Escape") { if (L.classList.contains("on")) L.classList.remove("on"); else if (vueAppr) appr(null); else quitter(); }
   });
   // si les données changent dans un autre onglet (admin ouvert à côté), la présentation suit
   addEventListener("focus", async () => { const d = await App.store.charger(); if (d && JSON.stringify(d) !== JSON.stringify(DATA)) { DATA = d; recalc(); $("#present").hidden ? renderAdmin() : show(idx); } });

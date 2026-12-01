@@ -39,7 +39,8 @@ window.App = window.App || {};
   App.themes = function (appr, avant) {
     const cpt = new Map();
     (appr || []).forEach(a => App.themesTexte(a.txt).forEach((ton, lib) => {
-      const o = cpt.get(lib) || { lib, ton, n: 0 }; o.n++; cpt.set(lib, o);
+      const o = cpt.get(lib) || { lib, ton, n: 0, mats: [] }; o.n++; cpt.set(lib, o);
+      const c = App.matiere(a.m).court || a.m; if (c && !o.mats.includes(c)) o.mats.push(c);
     }));
     const deja = new Set();
     (avant || []).forEach(txt => App.themesTexte(txt).forEach((ton, lib) => deja.add(lib)));
@@ -51,12 +52,73 @@ window.App = window.App || {};
     const th = App.themes(e.appr2, [...(e.appr3 || []).map(a => a.txt), e.globale3 || ""]);
     if (!th.length) return `<div class="attente">Aucune idée récurrente dans les ${nA} appréciation(s).</div>`;
     const max = th[0].n;
-    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}" style="font-size:${Math.round(26 + 18 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
+    // survol : matières concernées ; clic : appréciations qui l'évoquent (voir App.renderAppr)
+    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}" data-lib="${esc(x.lib)}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(26 + 18 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
     const pos = th.filter(x => x.ton === "+").slice(0, 7), neg = th.filter(x => x.ton !== "+").slice(0, 7);
     const deja = th.some(x => x.deja);
     return `${pos.length ? `<div class="mots">${pos.map(puce).join("")}</div>` : ""}${neg.length ? `<div class="mots">${neg.map(puce).join("")}</div>` : ""}
       <div class="mots-note">chiffre = nombre d'appréciations qui l'évoquent (sur ${nA})${deja ? ` · <i class="mc-3e">3e</i> déjà relevé dans les appréciations de 3e` : ""}</div>`;
   }
+
+  /* Panneau des appréciations (touche A, ou clic sur un mot-clé), par-dessus l'écran élève.
+     vue = { type: "poles" } : choix du pôle ; { type: "pole", id } : appréciations du pôle (id "tout" = toutes,
+     "autre" = matières hors pôle, comme l'EMC) ; { type: "mot", lib } : appréciations qui évoquent ce mot-clé. */
+  const poleAppr = a => App.matiere(a.m).pole || "autre";
+  const POLES_APPR = () => [...App.POLES, { id: "autre", nom: "Autres matières" }];
+  // met en valeur, dans le texte, les expressions de l'idée « lib » (ou de l'idée positive dont c'est la négation)
+  function surligner(txt, lib) {
+    const exprs = App.THEMES.filter(t => t[0] === lib || t[3] === lib).flatMap(t => t[2]);
+    const bas = String(txt).toLowerCase().replace(/[’]/g, "'"), zones = [];
+    exprs.forEach(x => {
+      let i = 0;
+      while ((i = bas.indexOf(x, i)) >= 0) {
+        if (!/[a-zàâäçéèêëîïôöùûüœ]/.test(bas[i - 1] || " ")) {
+          let j = i + x.length; while (j < bas.length && /[a-zàâäçéèêëîïôöùûüœ]/.test(bas[j])) j++; // jusqu'à la fin du mot
+          zones.push([i, j]);
+        }
+        i += x.length;
+      }
+    });
+    zones.sort((a, b) => a[0] - b[0]);
+    let out = "", k = 0;
+    zones.forEach(([a, b]) => { if (a < k) return; out += esc(txt.slice(k, a)) + `<mark>${esc(txt.slice(a, b))}</mark>`; k = b; });
+    return out + esc(txt.slice(k));
+  }
+  const carte = (a, lib) => {
+    const p = poleAppr(a), c = App.matiere(a.m).court || a.m;
+    return `<div class="ap-carte" style="border-left-color:var(--${p}-k, #8a909b)"><div class="ap-mat" style="color:var(--${p}-k, var(--ink2))">${esc(c)}${a.prof ? ` <small>${esc(a.prof)}</small>` : ""}</div><div class="ap-txt">${lib ? surligner(a.txt, lib) : esc(a.txt)}</div></div>`;
+  };
+  App.renderAppr = function (stage, e, vue) {
+    const appr = e.appr2 || [], nom = `${esc(e.prenom)} ${esc(e.nom)}`;
+    let html;
+    if (vue.type === "poles") {
+      const tuiles = POLES_APPR().map(p => ({ ...p, n: appr.filter(a => poleAppr(a) === p.id).length })).filter(p => p.n);
+      const touches = tuiles.map((p, k) => `<button class="ap-tuile" data-vue="pole:${p.id}" style="background:var(--${p.id}, #f1f2f4);color:var(--${p.id}-k, var(--ink2));border-color:var(--${p.id}-k, #c0c4ca)"><span class="ap-num">${k + 1}</span>${esc(p.nom)}<small>${p.n} appréciation${p.n > 1 ? "s" : ""}</small></button>`).join("");
+      html = `<div class="ap-tete"><h2>Appréciations par pôle <span>· ${nom}</span></h2><button class="ap-btn" data-vue="fermer">✕ fermer</button></div>
+        ${appr.length ? `<div class="ap-tuiles">${touches}<button class="ap-tuile" data-vue="pole:tout"><span class="ap-num">${tuiles.length + 1}</span>Toutes les matières<small>${appr.length} appréciation${appr.length > 1 ? "s" : ""}</small></button></div>`
+          : `<div class="attente">Pas encore d'appréciations saisies pour cet élève.</div>`}
+        <div class="ap-aide">clic ou chiffre : choisir un pôle · A ou Échap : fermer · ← → : élève précédent / suivant</div>`;
+    } else {
+      let titre, liste, lib = null, couleur = "var(--ink)";
+      if (vue.type === "mot") {
+        lib = vue.lib; liste = appr.filter(a => App.themesTexte(a.txt).has(lib));
+        const neg = (App.THEMES.find(t => t[0] === lib) || [])[1] === "−" || App.THEMES.some(t => t[3] === lib);
+        titre = `« ${esc(lib)} »`; couleur = neg ? "var(--bad)" : "var(--good)";
+      } else {
+        const p = POLES_APPR().find(x => x.id === vue.id);
+        liste = vue.id === "tout" ? appr : appr.filter(a => poleAppr(a) === vue.id);
+        titre = p ? esc(p.nom) : "Toutes les matières"; if (p) couleur = `var(--${p.id}-k, var(--ink2))`;
+      }
+      const globale = vue.type === "pole" && vue.id === "tout" && e.globale2 ? `<div class="ap-carte ap-glob"><div class="ap-mat">Appréciation générale</div><div class="ap-txt">${esc(e.globale2)}</div></div>` : "";
+      html = `<div class="ap-tete"><button class="ap-btn" data-vue="${vue.type === "mot" ? "fermer" : "poles"}">← ${vue.type === "mot" ? "retour" : "pôles"}</button><h2 style="color:${couleur}">${titre} <span>· ${nom} · ${liste.length} appréciation${liste.length > 1 ? "s" : ""}</span></h2><button class="ap-btn" data-vue="fermer">✕</button></div>
+        <div class="ap-liste${liste.length > 4 ? " deux" : ""}">${globale}${liste.map(a => carte(a, lib)).join("") || `<div class="attente">Aucune appréciation.</div>`}</div>
+        <div class="ap-aide">${vue.type === "mot" ? "Retour arrière ou Échap : revenir à l'élève" : "Retour arrière : choix du pôle · A ou Échap : fermer · ← → : même pôle, autre élève"}</div>`;
+    }
+    let ov = stage.querySelector(".ap-ov");
+    if (!ov) { ov = document.createElement("div"); ov.className = "ap-ov"; stage.appendChild(ov); }
+    ov.innerHTML = html;
+    ov.dataset.nb = vue.type === "poles" ? ov.querySelectorAll(".ap-tuile").length : 0;
+  };
 
   /* Assiduité : nombre de demi-journées lu dans le texte (Pronote ou bulletin), rouge au-delà de 10 */
   const SEUIL_ABS = 10, SEUIL_RET = 5, SEUIL_INF = 5; // rouge au-delà de 10 demi-journées / de 5 retards / de 5 passages à l'infirmerie

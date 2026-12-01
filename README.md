@@ -18,7 +18,7 @@ elles restent dans le navigateur. Une vue d'ensemble de la classe ouvre la prés
 4. Dans le tableau : corriger une moyenne si besoin (case jaune = corrigée à la main ; un nouvel import ne l'écrase pas).
 5. Cliquer sur un élève : rédiger la synthèse des appréciations (une ligne par point, la matière entre parenthèses),
    ajouter une photo ; l'aperçu se met à jour en direct.
-6. **▶ Présenter** : plein écran, `←` `→` pour naviguer, `L` pour la liste des élèves, `Échap` pour revenir à l'admin.
+6. **▶ Présenter** : plein écran, `←` `→` pour naviguer, `L` pour la liste des élèves, `A` pour les appréciations de l'élève par pôle (clic ou chiffre pour choisir le pôle, `Retour arrière` pour revenir aux pôles), `Échap` pour revenir à l'admin. Sur un mot-clé : survol = matières concernées, clic = appréciations qui l'évoquent, mot surligné.
 
 ### Mettre à jour depuis Pronote (juste avant le conseil)
 
