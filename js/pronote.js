@@ -208,8 +208,9 @@ App.extracteurPronote = async function () {
       appuyer(b);
       let u; for (let k = 0; k < 30 && !u; k++) { await sleep(400); u = urls.find(x => /\.pdf(\?|$)/i.test(x)); }
       if (!u) return null;
-      // garde-fou : le fichier porte le nom de l'élève
-      if (!normN(decodeURIComponent(u.split("?")[0].split("/").pop())).startsWith(normN(nomEleve))) return null;
+      // garde-fou : le fichier porte le nom de l'élève (« NOM Prénom-Trimestre 3-3B…pdf », premier prénom seulement)
+      const f = normN(decodeURIComponent(u.split("?")[0].split("/").pop()).split(/-(Trimestre|Semestre|Bilan|Bulletin)/i)[0]), n = normN(nomEleve);
+      if (!(f && (n === f || n.startsWith(f + " ") || f.startsWith(n + " ")))) return null;
       const rep = await fetch(new URL(u, location.href), { credentials: "include" });
       if (!rep.ok) return null;
       return await enBase64(await rep.blob());
@@ -249,14 +250,18 @@ App.extracteurPronote = async function () {
       }
     };
     await traiter();
+    // la barre de défilement de la liste est un élément à part (pas un parent de la grille) : la plus haute de la page
     const defil = [...document.querySelectorAll("[role=presentation]")]
-      .filter(e => (e.contains(grille) || grille.contains(e)) && e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))
+      .filter(e => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))
       .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
     if (defil) for (let passe = 0; passe < 2 && reste.size; passe++) {
-      for (let y = 0; y <= defil.scrollHeight && reste.size; y += defil.clientHeight * 0.6) {
-        defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(350 + passe * 300); await traiter();
+      const hLigne = defil.scrollHeight / (+grille.getAttribute("aria-rowcount") || 1);
+      const pas = Math.max(defil.clientHeight * 0.8, hLigne * Math.max(5, grille.querySelectorAll("[role=row]").length - 6));
+      for (let y = 0; y <= defil.scrollHeight && reste.size; y += pas) {
+        defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(700 + passe * 500); await traiter();
       }
     }
+    if (defil) { defil.scrollTop = 0; defil.dispatchEvent(new Event("scroll")); }
     return pdfs;
   }
 
@@ -269,12 +274,12 @@ App.extracteurPronote = async function () {
   const periode = c0.find(v => /Trimestre|Semestre/.test(v)) || "";
   if (!suivant()) { alert("Ouvre d'abord dans Pronote « Bilan périodique de l'élève et de la classe », choisis la classe et le trimestre, puis relance le favori."); return; }
   const res = { source: "pronote-bulletin", classe: c0[0] || "", periode, extrait_le: new Date().toISOString(), logo, eleves: {} };
-  if (/De la classe/.test(nom())) { const n = nom(); appuyer(suivant()); await attendreChangement(n); }
+  if (/De\s+la\s+classe/.test(nom())) { const n = nom(); appuyer(suivant()); await attendreChangement(n); }
   for (let i = 0; i < 60; i++) {
     etat(`Bulletin : ${Object.keys(res.eleves).length + 1} élève(s) lu(s)…`);
     await sleep(1200);
     const n = nom();
-    if (!n || /De la classe/.test(n) || res.eleves[n]) break;
+    if (!n || /De\s+la\s+classe/.test(n) || res.eleves[n]) break;
     res.eleves[n] = lire((document.querySelector("main") || document.body).innerText);
     const b = suivant(); if (!b) break;
     appuyer(b);
@@ -317,6 +322,7 @@ App.importerPronote = function (data, texte) {
     const an = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1;
     data = { meta: { classe: obj.classe || "Classe", periode: obj.periode || "Trimestre 1", annee: `${an}-${an + 1}`, source: "pronote", importe_le: new Date().toISOString() }, eleves: [] };
   }
+  data.eleves = data.eleves.filter(e => !/^\s*</.test(e.nom)); // ancien import : ligne « < De la classe > » prise pour un élève
   if (obj.logo) data.meta.logo = obj.logo;
   const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
   let ok = 0; const inconnus = [];
@@ -340,6 +346,7 @@ App.importerPronote = function (data, texte) {
     return { ok, inconnus, photos: true, data };
   }
   for (const [nomP, x] of Object.entries(obj.eleves || {})) {
+    if (/^\s*</.test(nomP)) continue; // « < De la classe > » (moyennes de la classe), pas un élève
     let e = trouver(nomP);
     if (!e && data.meta.source === "pronote") { // classe créée depuis Pronote : on ajoute l'élève
       const mots = String(nomP).trim().split(/\s+/);
