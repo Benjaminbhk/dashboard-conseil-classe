@@ -163,6 +163,31 @@ App.extracteurPronote = async function () {
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     }
   }
+  // Récapitulatif : ne garde que la classe du bulletin dans le filtre « Toutes les classes » (plus rapide à lire)
+  async function filtrerClasse(classe) {
+    if (!classe) return;
+    const lab = [...document.querySelectorAll(".sr-only")].find(e => /Sélectionner des classes/.test(e.textContent || ""));
+    const btn = lab && document.querySelector(`[role=button][aria-labelledby="${lab.id}"]`);
+    if (!btn) return;
+    appuyer(btn);
+    let d; for (let k = 0; k < 10 && !d; k++) { await sleep(400); d = [...document.querySelectorAll("[role=dialog]")].filter(x => x.offsetParent && x.querySelector("[role=treeitem]")).pop(); }
+    if (!d) return;
+    const items = () => [...d.querySelectorAll("[role=treeitem]")];
+    for (const b of [...d.querySelectorAll("[role=button]")].filter(b => /Déployer la ligne/.test(b.getAttribute("aria-label") || b.innerText || ""))) { appuyer(b); await sleep(300); }
+    const cible = () => items().find(i => (i.innerText || "").trim() === classe);
+    const valider = [...d.querySelectorAll("button,[role=button]")].find(b => (b.innerText || "").trim() === "Valider");
+    const annuler = [...d.querySelectorAll("button,[role=button]")].find(b => /^(Annuler|Fermer)$/.test((b.innerText || b.getAttribute("aria-label") || "").trim()));
+    const tout = d.querySelector(".liste_btnentete input[type=checkbox]");
+    if (!cible() || !tout || !valider) { if (annuler) appuyer(annuler); return; }
+    // tout décocher (la case « Tout cocher » alterne), puis cocher la classe (barre espace, comme au clavier)
+    for (let k = 0; k < 2 && items().some(i => i.getAttribute("aria-checked") !== "false"); k++) { tout.click(); await sleep(500); }
+    const c = cible(); c.focus();
+    for (const t of ["keydown", "keyup"]) c.dispatchEvent(new KeyboardEvent(t, { key: " ", code: "Space", keyCode: 32, which: 32, bubbles: true }));
+    await sleep(500);
+    if (cible().getAttribute("aria-checked") !== "true") { if (annuler) appuyer(annuler); return; }
+    appuyer(valider);
+    await sleep(3000);
+  }
   // Récapitulatif : sélectionne toutes les semaines consultables jusqu'à la semaine en cours (glisser sur le calendrier)
   async function choisirSemaines() {
     const opts = () => [...document.querySelectorAll(".tableJours [role=option]")];
@@ -294,6 +319,7 @@ App.extracteurPronote = async function () {
   } else bilan.push("photos : page Trombinoscope introuvable");
   etat("Absences, retards, infirmerie…");
   if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
+    await filtrerClasse(res.classe);
     await choisirSemaines();
     const a = await lireAbsences(); res.absences = a; bilan.push(a.du ? resumeAbs(a) : "absences : aucune semaine sélectionnée");
   } else bilan.push("absences : page Récapitulatif introuvable");

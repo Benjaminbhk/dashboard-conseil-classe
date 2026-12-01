@@ -25,7 +25,7 @@ elles restent dans le navigateur. Une vue d'ensemble de la classe ouvre la prés
 Bouton **Coller depuis Pronote** : glisser une fois le favori « 📋 Extraire Pronote » dans la barre de favoris.
 Ensuite, dans Pronote (Bilan périodique de l'élève et de la classe, classe et trimestre choisis), cliquer sur ce favori : il passe d'un élève
 à l'autre en lecture seule, puis va chercher les photos (Trombinoscope) et l'assiduité (Récapitulatif des absences,
-retards et passages à l'infirmerie) et les bulletins de fin de 3e (Anciens bulletins → « Bulletin de notes - Trimestre 3 - 3… »,
+retards et passages à l'infirmerie, filtré sur la classe du bulletin) et les bulletins de fin de 3e (Anciens bulletins → « Bulletin de notes - Trimestre 3 - 3… »,
 en PDF), en 3 à 5 minutes, et affiche un texte à copier. Le coller dans l'appli met à jour les moyennes, les appréciations,
 les photos, l'assiduité et la comparaison avec la fin de 3e. Les PDF de 3e sont lus dans le navigateur avec pdf.js
 (copie locale dans `vendor/pdfjs`), sans serveur. Si le favori est bloqué, le même script peut être collé dans la console (F12).
