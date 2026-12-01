@@ -22,13 +22,16 @@ window.App = window.App || {};
   const GARDER = /(poursuiv|continu|mainten|garder|conserv|confirm)[^.;!?]{0,25}$/;
   App.normTexte = texte => " " + String(texte || "").normalize("NFC").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ") + " ";
   /* Avec le modèle de tonalité (js/tonalite.js) : si le bout de phrase où se trouve le mot est nettement
-     de tonalité opposée à l'idée trouvée, l'idée passe à son contraire (ou est retirée si elle n'en a pas). */
+     de tonalité opposée à l'idée trouvée, le mot est retiré, ou passe au rouge s'il était vert hors conseil. */
   function selonModele(t, i, lib, ton) {
+    if (App.TONALITE_FAITS.includes(lib)) return [lib, ton]; // faits (absences, retards) : jamais touchés par le modèle
     const r = App.tonaliteMap ? App.scoreSegment(t, i) : null, sc = r && r.score;
     if (sc == null || Math.abs(sc) < App.TONALITE_SEUIL || (sc > 0) === (ton === "+")) return [lib, ton];
-    if (r.conseil) return null; // conseil ou attente : on retire le mot plutôt que de l'inverser
+    // le modèle ne fait jamais passer un mot du rouge au vert (un ton bienveillant n'est pas une qualité constatée) :
+    // un mot rouge contredit est retiré ; un mot vert contredit passe au rouge, ou est retiré dans un conseil
+    if (ton !== "+" || r.conseil) return null;
     const c = App.motContraire(lib);
-    return c ? [c, ton === "+" ? "−" : "+"] : null;
+    return c ? [c, "−"] : null;
   }
   App.themesTexte = function (texte) {
     const t = App.normTexte(texte);

@@ -82,6 +82,8 @@ App.THEMES = [
    le modèle l'emporte sur les règles. */
 App.TONALITE_MODELE = "Xenova/bert-base-multilingual-uncased-sentiment";
 App.TONALITE_SEUIL = 0.3;
+// idées factuelles que le modèle ne touche jamais
+App.TONALITE_FAITS = ["absences, retards"];
 
 // nombre au format français (« 12,5 ») -> 12.5 ; null si vide ou non numérique
 App.num = function (v) {

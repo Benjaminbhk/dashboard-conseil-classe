@@ -29,7 +29,7 @@ window.App = window.App || {};
   /* Bout de phrase prescriptif (conseil, attente : « doit », « il faut », « je l'encourage à », « davantage »…) :
      un modèle d'avis le lit comme positif (ton encourageant) alors qu'il signale un manque. Si le modèle y contredit
      les règles, le mot-clé est retiré plutôt qu'inversé (un conseil n'est ni un défaut ni une qualité constatés). */
-  App.PRESCRIPTIF = /(^| )(doit|doivent|devra|devrait|devront|il faut|il faudra|faudrait|ne pas hésiter|n'hésite|encourag\S* (à|a) |invit\S* (à|a) |conseill\S* (de|d')|davantage|gagner en|veiller (à|a)|pense[rz]? (à|a)|attention (à|a)|il conviendra|il convient|à condition|reste à|attendu|souhait|espère|plus de |plus d')/;
+  App.PRESCRIPTIF = /(^| )(doit|doivent|devra|devrait|devront|il faut|il faudra|faudrait|ne pas hésiter|n'hésite|encourag\S*( \S+){0,2} (à|a) |invit\S*( \S+){0,2} (à|a) |(se montrer|être|etre|devenir|se rendre) plus |conseill\S* (de|d')|davantage|gagner en|veiller (à|a)|pense[rz]? (à|a)|attention (à|a)|il conviendra|il convient|à condition|reste à|attendu|souhait|espère|plus de |plus d')/;
   App.scoreSegment = function (t, i) {
     const s = App.segmentsTexte(t).find(x => i >= x.debut && i < x.fin);
     const sc = s && App.tonaliteMap ? App.tonaliteMap[s.txt] ?? null : null;
