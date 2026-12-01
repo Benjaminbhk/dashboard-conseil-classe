@@ -31,30 +31,14 @@ window.App = window.App || {};
     return s && App.tonaliteMap ? App.tonaliteMap[s.txt] ?? null : null;
   };
 
-  // score : étoiles (1 à 5) ramenées entre −1 et +1, ou positif / négatif / neutre selon le modèle
-  const valeur = lab => { lab = String(lab).toLowerCase(); const n = parseInt(lab, 10);
-    return Number.isFinite(n) && n >= 1 && n <= 5 ? (n - 3) / 2 : /pos/.test(lab) ? 1 : /neg/.test(lab) ? -1 : 0; };
-  let pipe = null;
-  async function charger(progres) {
-    if (pipe) return pipe;
-    const { pipeline, env } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6");
-    env.allowLocalModels = false;
-    const vus = {};
-    pipe = await pipeline("text-classification", App.TONALITE_MODELE, {
-      dtype: "q8",
-      progress_callback: p => {
-        if (p.status !== "progress" || !p.total) return;
-        vus[p.file] = [p.loaded, p.total];
-        const [l, tt] = Object.values(vus).reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]);
-        progres && progres(`Téléchargement du modèle : ${Math.round(l / 1e6)} / ${Math.round(tt / 1e6)} Mo`);
-      },
-    });
-    return pipe;
-  }
+  // le modèle tourne dans un Web Worker (js/tonalite-worker.js) : la page ne se fige pas pendant l'analyse
+  let worker = null;
+  const SCRIPT = document.currentScript && document.currentScript.src;
 
   /* Analyse les bouts de phrase des appréciations du trimestre qui contiennent un mot-clé.
-     Seuls les bouts pas encore analysés le sont (après un nouvel import, c'est rapide). */
-  App.analyserTonalite = async function (data, progres) {
+     Seuls les bouts pas encore analysés le sont (après un nouvel import, ou si l'analyse a été interrompue :
+     les résultats sont enregistrés au fil de l'eau). */
+  App.analyserTonalite = async function (data, progres, enregistrer) {
     data.tonalite = data.tonalite || {};
     const exprs = App.THEMES.flatMap(t => t[2]);
     const aFaire = new Set();
@@ -64,18 +48,19 @@ window.App = window.App || {};
     }));
     const liste = [...aFaire];
     if (!liste.length) return 0;
-    const clf = await charger(progres);
-    const LOT = 16;
-    for (let k = 0; k < liste.length; k += LOT) {
-      progres && progres(`Analyse de la tonalité : ${Math.min(k + LOT, liste.length)} / ${liste.length} bouts de phrase`);
-      const lot = liste.slice(k, k + LOT);
-      let res = await clf(lot, { top_k: null });
-      if (lot.length === 1 && res.length && !Array.isArray(res[0])) res = [res];
-      res.forEach((r, j) => {
-        const arr = Array.isArray(r) ? r : [r];
-        data.tonalite[lot[j]] = Math.round(arr.reduce((acc, x) => acc + x.score * valeur(x.label), 0) * 100) / 100;
-      });
-    }
+    const w = worker ||= new Worker(new URL("tonalite-worker.js" + (SCRIPT ? new URL(SCRIPT).search : ""), SCRIPT || location.href), { type: "module" });
+    await new Promise((ok, ko) => {
+      let n = 0;
+      w.onmessage = ev => {
+        const m = ev.data;
+        if (m.msg) progres && progres(m.msg);
+        if (m.type === "res") { data.tonalite[m.texte] = m.score; if (++n % 25 === 0 && enregistrer) enregistrer(); }
+        else if (m.type === "fin") ok();
+        else if (m.type === "erreur") ko(new Error(m.msg));
+      };
+      w.onerror = ev => { ev.preventDefault && ev.preventDefault(); worker = null; ko(new Error(ev.message || "le calcul du modèle n'a pas pu démarrer")); };
+      w.postMessage({ modele: App.TONALITE_MODELE, textes: liste });
+    });
     return liste.length;
   };
 })();

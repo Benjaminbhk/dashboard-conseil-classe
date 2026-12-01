@@ -250,7 +250,7 @@
     enCours = true; $("#b-analyser").disabled = true;
     const etat = msg => { $("#tonalite-etat").textContent = msg; if (!manuel) toast(msg); };
     try {
-      const n = await App.analyserTonalite(DATA, etat);
+      const n = await App.analyserTonalite(DATA, etat, () => sauver());
       if (manuel && n) DATA.meta.tonaliteActive = true; // 1re analyse : on l'active, la case permet de comparer
       await sauver(); recalc(); renderAdmin(); majTonalite();
       if (!manuel && n) toast(`Tonalité : ${n} nouveau(x) bout(s) de phrase analysé(s)`);
