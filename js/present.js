@@ -20,6 +20,11 @@ window.App = window.App || {};
   const FIN_PROP = /[.;!?,]| (mais|cependant|toutefois|néanmoins|pourtant|en revanche|par contre) /;
   const proposition = ap => { const m = ap.match(FIN_PROP); return (m ? ap.slice(0, m.index) : ap).slice(0, 70); };
   const GARDER = /(poursuiv|continu|mainten|garder|conserv|confirm)[^.;!?]{0,25}$/;
+  // négation qui porte sur le résultat, pas sur l'idée : « ses efforts n'ont pas encore porté leurs fruits »,
+  // « son investissement ne se traduit pas encore dans les notes » (les efforts existent, les résultats manquent)
+  const NEG_RESULTAT = /(n'|ne )(ont|a|avait|avaient|ont encore|a encore) pas (encore |toujours |vraiment )?(porté|payé|abouti|permis|fructifié|été récompensé)|(ne |n')(se |s')?(tradui|reflèt|reflét|concrétis|pai|port|fructifi|récompens)\S* (pas|guère)/;
+  // tournures négatives qui veulent dire du bien : « ne ménage pas ses efforts », « ne manque pas de… »
+  const NEG_POSITIVE = /(de plus en plus|ne ménag\S* pas|ne manqu\S* pas d|n'économis\S* pas|ne compt\S* pas (ses|son|sa)|pas avare)[^.;!?]{0,25}$/;
   App.normTexte = texte => " " + String(texte || "").normalize("NFC").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ") + " ";
   /* Avec le modèle de tonalité (js/tonalite.js) : si le bout de phrase où se trouve le mot est nettement
      de tonalité opposée à l'idée trouvée, le mot est retiré, ou passe au rouge s'il était vert hors conseil. */
@@ -43,7 +48,7 @@ window.App = window.App || {};
           const avant = t[i - 1], debut = !/[a-zàâäçéèêëîïôöùûüœ]/.test(avant);
           if (debut) {
             const av = t.slice(Math.max(0, i - 40), i), ap = proposition(t.slice(i + x.length, i + x.length + 120));
-            const nie = ton === "+" && !GARDER.test(av) && (NEG_AVANT.test(av) || NEG_APRES.test(ap));
+            const nie = ton === "+" && !GARDER.test(av) && !NEG_POSITIVE.test(av) && (NEG_AVANT.test(av) || (NEG_APRES.test(ap) && !NEG_RESULTAT.test(ap)));
             const r = nie ? (libNeg ? [libNeg, "−"] : null) : [lib, ton];
             const m = r && selonModele(t, i, r[0], r[1]);
             if (m) trouves.set(m[0], m[1]);
