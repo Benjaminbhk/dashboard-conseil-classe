@@ -24,8 +24,9 @@ window.App = window.App || {};
   /* Avec le modèle de tonalité (js/tonalite.js) : si le bout de phrase où se trouve le mot est nettement
      de tonalité opposée à l'idée trouvée, l'idée passe à son contraire (ou est retirée si elle n'en a pas). */
   function selonModele(t, i, lib, ton) {
-    const sc = App.tonaliteMap ? App.scoreSegment(t, i) : null;
+    const r = App.tonaliteMap ? App.scoreSegment(t, i) : null, sc = r && r.score;
     if (sc == null || Math.abs(sc) < App.TONALITE_SEUIL || (sc > 0) === (ton === "+")) return [lib, ton];
+    if (r.conseil) return null; // conseil ou attente : on retire le mot plutôt que de l'inverser
     const c = App.motContraire(lib);
     return c ? [c, ton === "+" ? "−" : "+"] : null;
   }
