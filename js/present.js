@@ -14,10 +14,14 @@ window.App = window.App || {};
      Une idée « positive » niée ou réclamée (« manque de sérieux », « doit participer davantage »)
      compte pour son pendant négatif. Chiffre = nombre d'appréciations qui l'évoquent. */
   const NEG_AVANT = /(manque|manquer|pas |pas d|peu |peu d|insuffis|doit|devra|devrait|faut|davantage|plus de |plus d'|plus |trop peu|aucun|absence de|moins |faible )[^.;!?]{0,25}$/;
-  const NEG_APRES = /^[^.;!?]{0,25}(insuffisan|davantage|à améliorer|à renforcer|à développer|fait défaut|doit être)/;
+  // après le mot : on ne regarde que la fin de sa proposition (jusqu'à « mais », « cependant »… ou la ponctuation),
+  // ex. « le travail régulier et approfondi d'assimilation n'est pas encore suffisant »
+  const NEG_APRES = /(insuffisan|davantage|à améliorer|à renforcer|à développer|à consolider|fait (encore |toujours )?défaut|doit être|pas assez|pas encore|pas toujours|pas suffisa|reste (à |encore |insuffis|fragile|timide)|encore (insuffis|fragile|timide|trop))/;
+  const FIN_PROP = /[.;!?,]| (mais|cependant|toutefois|néanmoins|pourtant|en revanche|par contre) /;
+  const proposition = ap => { const m = ap.match(FIN_PROP); return (m ? ap.slice(0, m.index) : ap).slice(0, 70); };
   const GARDER = /(poursuiv|continu|mainten|garder|conserv|confirm)[^.;!?]{0,25}$/;
   App.themesTexte = function (texte) {
-    const t = " " + String(texte || "").toLowerCase().replace(/[’]/g, "'") + " ";
+    const t = " " + String(texte || "").normalize("NFC").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ") + " ";
     const trouves = new Map(); // libellé -> ton
     App.THEMES.forEach(([lib, ton, exprs, libNeg]) => {
       exprs.forEach(x => {
@@ -25,7 +29,7 @@ window.App = window.App || {};
         while ((i = t.indexOf(x, i)) >= 0) {
           const avant = t[i - 1], debut = !/[a-zàâäçéèêëîïôöùûüœ]/.test(avant);
           if (debut) {
-            const av = t.slice(Math.max(0, i - 40), i), ap = t.slice(i + x.length, i + x.length + 40);
+            const av = t.slice(Math.max(0, i - 40), i), ap = proposition(t.slice(i + x.length, i + x.length + 120));
             const nie = ton === "+" && !GARDER.test(av) && (NEG_AVANT.test(av) || NEG_APRES.test(ap));
             if (nie && libNeg) trouves.set(libNeg, "−");
             else if (!nie) trouves.set(lib, ton);
@@ -68,7 +72,8 @@ window.App = window.App || {};
   // met en valeur, dans le texte, les expressions de l'idée « lib » (ou de l'idée positive dont c'est la négation)
   function surligner(txt, lib) {
     const exprs = App.THEMES.filter(t => t[0] === lib || t[3] === lib).flatMap(t => t[2]);
-    const bas = String(txt).toLowerCase().replace(/[’]/g, "'"), zones = [];
+    txt = String(txt).normalize("NFC");
+    const bas = txt.toLowerCase().replace(/[’]/g, "'"), zones = [];
     exprs.forEach(x => {
       let i = 0;
       while ((i = bas.indexOf(x, i)) >= 0) {
