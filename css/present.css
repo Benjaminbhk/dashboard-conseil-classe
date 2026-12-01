@@ -65,3 +65,30 @@ svg text{font-family:inherit}
 .photo-vide{display:flex;align-items:center;justify-content:center;background:#eef0f3;color:#9aa0aa;font-size:56px;font-weight:700;box-shadow:none;border:none}
 .assid-bloc{display:flex;align-items:flex-end;gap:28px}.assid-bloc>div{flex:1;min-width:0}
 .logo-coin{height:72px;max-width:220px;object-fit:contain;flex-shrink:0}
+/* mots-clés : survol = matières concernées, clic = appréciations */
+.mc[data-lib]{cursor:pointer;position:relative}
+.mc[data-lib]:hover{outline:3px solid currentColor;outline-offset:2px}
+.mc[data-mat]:hover::after{content:attr(data-mat);position:absolute;left:0;top:calc(100% + 10px);z-index:5;white-space:nowrap;background:var(--ink);color:#fff;font-size:22px;font-weight:600;padding:8px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none}
+.mc[data-mat=""]:hover::after{display:none}
+/* panneau des appréciations (touche A ou clic sur un mot-clé) */
+.ap-ov{position:absolute;inset:0;background:var(--bg);z-index:8;display:flex;flex-direction:column;padding:36px 60px 30px}
+.ap-tete{display:flex;align-items:center;gap:24px;padding-bottom:18px;border-bottom:2px solid var(--line);margin-bottom:24px}
+.ap-tete h2{flex:1;font-size:52px;font-weight:800;letter-spacing:-1px}
+.ap-tete h2 span{font-size:30px;font-weight:400;color:var(--ink2);letter-spacing:0}
+.ap-btn{font:inherit;font-size:26px;font-weight:600;background:#f1f2f4;color:var(--ink2);border:none;border-radius:12px;padding:10px 22px;cursor:pointer}
+.ap-btn:hover{background:#e4e6ea}
+.ap-tuiles{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:20px}
+.ap-tuile{font:inherit;font-size:44px;font-weight:800;text-align:left;border:3px solid;border-radius:22px;padding:34px 38px;cursor:pointer;display:flex;flex-direction:column;gap:10px;position:relative;background:#f1f2f4}
+.ap-tuile small{font-size:26px;font-weight:500;color:var(--ink2)}
+.ap-tuile:hover{filter:brightness(.96);transform:translateY(-2px)}
+.ap-num{position:absolute;right:22px;top:16px;font-size:22px;font-weight:700;color:var(--ink3)}
+.ap-liste{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:20px}
+.ap-liste.deux{display:block;columns:2;column-gap:48px}
+.ap-liste.deux .ap-carte{break-inside:avoid;margin-bottom:20px}
+.ap-carte{border-left:8px solid #8a909b;padding:6px 0 6px 24px}
+.ap-mat{font-size:24px;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px}
+.ap-mat small{font-size:20px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--ink3)}
+.ap-txt{font-size:30px;line-height:1.35}
+.ap-txt mark{background:#fff1b8;color:inherit;border-radius:4px;padding:0 3px}
+.ap-glob{background:#f6f7f9;border-radius:0 12px 12px 0}
+.ap-aide{font-size:18px;color:var(--ink3);margin-top:14px}
