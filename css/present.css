@@ -92,3 +92,4 @@ svg text{font-family:inherit}
 .ap-txt mark{background:#fff1b8;color:inherit;border-radius:4px;padding:0 3px}
 .ap-glob{background:#f6f7f9;border-radius:0 12px 12px 0}
 .ap-aide{font-size:18px;color:var(--ink3);margin-top:14px}
+.mc.corrige{outline:3px dashed currentColor;outline-offset:2px}

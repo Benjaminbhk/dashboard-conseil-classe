@@ -77,6 +77,12 @@ App.THEMES = [
   ["comportement", "−", ["insolen", "impertinen", "irrespect", "inadapté", "inacceptable", "familiarité", "désinvolt"]],
 ];
 
+/* Couleur des mots-clés par un modèle local de tonalité (voir js/tonalite.js).
+   Modèle Hugging Face au format transformers.js (ONNX) ; seuil = écart (sur −1…+1) à partir duquel
+   le modèle l'emporte sur les règles. */
+App.TONALITE_MODELE = "Xenova/bert-base-multilingual-uncased-sentiment";
+App.TONALITE_SEUIL = 0.3;
+
 // nombre au format français (« 12,5 ») -> 12.5 ; null si vide ou non numérique
 App.num = function (v) {
   if (v == null) return null;

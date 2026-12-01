@@ -64,3 +64,10 @@ ol.aide{padding-left:20px}
 .version{font-size:11px;color:#b0b5bd;margin-left:10px;font-weight:400}
 
 .confidentialite{margin:10px 20px 0;padding:8px 14px;border-radius:8px;background:#eef7f0;border:1px solid #b9dcc3;color:#245c36;font-size:13px;line-height:1.45}
+#modal-tonalite .modal-box{width:min(1100px,94vw)}
+.t-diff{border-collapse:collapse;font-size:13px;width:100%;margin-top:8px}
+.t-diff th,.t-diff td{border-bottom:1px solid #eef0f3;padding:6px 8px;text-align:left;vertical-align:top}
+.t-diff th{background:#fafbfc;font-weight:600}
+.t-diff td small{color:#8a909b}
+.t-diff .t-txt{color:#4a505c;max-width:520px}
+.t-pos{color:#1d7a46;font-weight:600}.t-neg{color:#c62828;font-weight:600}

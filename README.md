@@ -18,7 +18,8 @@ elles restent dans le navigateur. Une vue d'ensemble de la classe ouvre la prés
 4. Dans le tableau : corriger une moyenne si besoin (case jaune = corrigée à la main ; un nouvel import ne l'écrase pas).
 5. Cliquer sur un élève : rédiger la synthèse des appréciations (une ligne par point, la matière entre parenthèses),
    ajouter une photo ; l'aperçu se met à jour en direct.
-6. **▶ Présenter** : plein écran, `←` `→` pour naviguer, `L` pour la liste des élèves, `A` pour les appréciations de l'élève par pôle (clic ou chiffre pour choisir le pôle, `Retour arrière` pour revenir aux pôles), `Échap` pour revenir à l'admin. Sur un mot-clé : survol = matières concernées, clic = appréciations qui l'évoquent, mot surligné.
+6. **▶ Présenter** : plein écran, `←` `→` pour naviguer, `L` pour la liste des élèves, `A` pour les appréciations de l'élève par pôle (clic ou chiffre pour choisir le pôle, `Retour arrière` pour revenir aux pôles), `Échap` pour revenir à l'admin. Sur un mot-clé : survol = matières concernées, clic = appréciations qui l'évoquent, mot surligné. Clic droit = corriger le mot (contraire, puis masqué, puis rétabli ; enregistré avec les données).
+7. **Tonalité des mots-clés** (facultatif) : un modèle d'analyse de sentiment (transformers.js, `App.TONALITE_MODELE` dans `js/config.js`) tourne dans le navigateur et confirme ou inverse la couleur de chaque mot-clé selon le bout de phrase où il se trouve. Téléchargé une fois (≈ 170 Mo) depuis Hugging Face ; aucune appréciation n'est envoyée. Le panneau montre les différences avec les règles seules.
 
 ### Mettre à jour depuis Pronote (juste avant le conseil)
 
