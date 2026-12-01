@@ -62,8 +62,8 @@ window.App = window.App || {};
 
   /* Panneau des appréciations (touche A, ou clic sur un mot-clé), par-dessus l'écran élève.
      vue = { type: "poles" } : choix du pôle ; { type: "pole", id } : appréciations du pôle (id "tout" = toutes,
-     "autre" = matières hors pôle, comme l'EMC) ; { type: "mot", lib } : appréciations qui évoquent ce mot-clé. */
-  const poleAppr = a => App.matiere(a.m).pole || "autre";
+     "autre" = matières hors pôle ; l'EMC va avec les humanités, voir App.POLE_APPRECIATIONS) ; { type: "mot", lib } : appréciations qui évoquent ce mot-clé. */
+  const poleAppr = a => App.POLE_APPRECIATIONS[a.m] || App.matiere(a.m).pole || "autre";
   const POLES_APPR = () => [...App.POLES, { id: "autre", nom: "Autres matières" }];
   // met en valeur, dans le texte, les expressions de l'idée « lib » (ou de l'idée positive dont c'est la négation)
   function surligner(txt, lib) {

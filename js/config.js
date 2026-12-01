@@ -33,6 +33,9 @@ App.MATIERES = [
   ["Education Physique et Sportive", "EPS", "Education Physique et Sportive", "eps"],
 ];
 
+// pôle sous lequel ranger, dans la vue des appréciations (touche A), une matière hors pôle pour les moyennes
+App.POLE_APPRECIATIONS = { "EMC": "lit" };
+
 // pôles des matières de 3e (pour les moyennes de pôle de 3e)
 App.POLE_3E = {
   "Mathématiques": "sci", "Physique-Chimie": "sci", "Sc.de la Vie et de la Terre": "sci", "Technologie": "sci",
