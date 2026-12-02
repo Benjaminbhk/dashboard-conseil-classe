@@ -93,3 +93,30 @@ svg text{font-family:inherit}
 .ap-glob{background:#f6f7f9;border-radius:0 12px 12px 0}
 .ap-aide{font-size:18px;color:var(--ink3);margin-top:14px}
 .mc.corrige{outline:3px dashed currentColor;outline-offset:2px}
+/* fiche élève compacte (02/12) : en-tête et mots-clés plus petits, appréciation du trimestre plus grande, assiduité sur une bande */
+#stage{padding-top:22px}
+#stage header{padding-bottom:12px}
+.photo,.photo-vide{height:108px;width:108px}
+.photo-vide{font-size:42px}
+.ident{gap:28px}
+.nom{font-size:70px}
+.sous{font-size:24px;margin-top:6px}
+.kpi .val{font-size:76px}
+.kpi .v3{font-size:38px}
+.kpi .ho .v3{font-size:44px}
+#stage main{padding-top:16px}
+.droite{gap:12px}
+.bloc-d{padding-bottom:10px}
+.bloc-d h3{font-size:17px;margin-bottom:6px}
+.mots{gap:6px 10px;margin-bottom:6px}
+.mc{padding:2px 11px;gap:6px}
+.mots-note{font-size:16px;margin-top:2px}
+.bloc-appr .quote{font-size:34px;line-height:1.3;font-weight:600}
+.bloc-appr ul.pts{font-size:30px;line-height:1.28;font-weight:600}
+.bloc-appr .attente{font-size:28px}
+.assid{display:flex;flex-wrap:wrap;gap:4px 40px;align-items:baseline;font-size:25px;line-height:1.3}
+.assid .per{font-size:18px}
+.bloc-appr{display:flex;flex-direction:column}
+.appr-centre{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.mots{gap:8px 12px;margin-bottom:8px}
+.mc{padding:3px 12px}
