@@ -99,7 +99,7 @@ svg text{font-family:inherit}
 .photo,.photo-vide{height:108px;width:108px}
 .photo-vide{font-size:42px}
 .ident{gap:28px}
-.nom{font-size:60px}
+.nom{font-size:70px}
 .sous{font-size:24px;margin-top:6px}
 .kpi .val{font-size:76px}
 .kpi .v3{font-size:38px}
@@ -116,3 +116,7 @@ svg text{font-family:inherit}
 .bloc-appr .attente{font-size:28px}
 .assid{display:flex;flex-wrap:wrap;gap:4px 40px;align-items:baseline;font-size:25px;line-height:1.3}
 .assid .per{font-size:18px}
+.bloc-appr{display:flex;flex-direction:column}
+.appr-centre{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+.mots{gap:8px 12px;margin-bottom:8px}
+.mc{padding:3px 12px}
