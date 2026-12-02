@@ -25,6 +25,13 @@ window.App = window.App || {};
   const NEG_RESULTAT = /(n'|ne )(ont|a|avait|avaient|ont encore|a encore) pas (encore |toujours |vraiment )?(porté|payé|abouti|permis|fructifié|été récompensé)|(ne |n')(se |s')?(tradui|reflèt|reflét|concrétis|pai|port|fructifi|récompens)\S* (pas|guère)/;
   // tournures négatives qui veulent dire du bien : « ne ménage pas ses efforts », « ne manque pas de… »
   const NEG_POSITIVE = /(de plus en plus|ne ménag\S* pas|ne manqu\S* pas d|n'économis\S* pas|ne compt\S* pas (ses|son|sa)|pas avare)[^.;!?]{0,25}$/;
+  // manque réel (constat) par opposition à une simple demande (« davantage de rigueur », « doit participer ») :
+  // si l'appréciation affirme aussi l'idée (« fait preuve de sérieux »), la demande ne la contredit pas
+  const REEL_AVANT = /(manque|manquer|pas |pas d|peu |peu d|insuffis|trop peu|aucun|absence de|moins |faible )[^.;!?]{0,25}$/;
+  const REEL_APRES = /(insuffisan|fait (encore |toujours )?défaut|pas assez|pas encore|pas toujours|pas suffisa|reste (encore |insuffis|fragile|timide)|encore (insuffis|fragile|timide|trop))/;
+  // idée seulement espérée, juste avant le mot : « pourra progresser », « pour progresser », « cherche à progresser » :
+  // ni constatée ni manquante, le mot n'est pas retenu
+  const ESPOIR = /(pourr\S*|pour|afin de|afin d'|cherch\S* à|aider à|vise à|à) $/;
   App.normTexte = texte => " " + String(texte || "").normalize("NFC").toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ") + " ";
   /* Avec le modèle de tonalité (js/tonalite.js) : si le bout de phrase où se trouve le mot est nettement
      de tonalité opposée à l'idée trouvée, le mot est retiré, ou passe au rouge s'il était vert hors conseil. */
@@ -41,21 +48,29 @@ window.App = window.App || {};
   App.themesTexte = function (texte) {
     const t = App.normTexte(texte);
     const trouves = new Map(); // libellé -> ton
+    const demande = new Map(); // libellé négatif -> vrai s'il ne vient que de demandes
     App.THEMES.forEach(([lib, ton, exprs, libNeg]) => {
       exprs.forEach(x => {
         let i = 0;
         while ((i = t.indexOf(x, i)) >= 0) {
           const avant = t[i - 1], debut = !/[a-zàâäçéèêëîïôöùûüœ]/.test(avant);
-          if (debut) {
+          if (debut && !(ton === "+" && ESPOIR.test(t.slice(Math.max(0, i - 20), i)))) {
             const av = t.slice(Math.max(0, i - 40), i), ap = proposition(t.slice(i + x.length, i + x.length + 120));
             const nie = ton === "+" && !GARDER.test(av) && !NEG_POSITIVE.test(av) && (NEG_AVANT.test(av) || (NEG_APRES.test(ap) && !NEG_RESULTAT.test(ap)));
             const r = nie ? (libNeg ? [libNeg, "−"] : null) : [lib, ton];
             const m = r && selonModele(t, i, r[0], r[1]);
-            if (m) trouves.set(m[0], m[1]);
+            if (m) {
+              trouves.set(m[0], m[1]);
+              if (m[0] === libNeg) demande.set(libNeg, (demande.get(libNeg) ?? true) && nie && !REEL_AVANT.test(av) && !REEL_APRES.test(ap));
+            }
           }
           i += x.length;
         }
       });
+    });
+    // « fait preuve de sérieux… Avec davantage de rigueur » : sérieux constaté, la demande ne fait pas un manque
+    App.THEMES.forEach(([lib, ton, , libNeg]) => {
+      if (libNeg && trouves.get(lib) === "+" && demande.get(libNeg)) trouves.delete(libNeg);
     });
     return trouves;
   };

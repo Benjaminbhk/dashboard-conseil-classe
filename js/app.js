@@ -225,24 +225,28 @@
   /* ---------- tonalité des mots-clés (modèle local, js/tonalite.js) ---------- */
   // différences entre les mots-clés des règles seules et ceux corrigés par le modèle, appréciation par appréciation
   function diffTonalite() {
-    const lignes = [], carte = DATA.tonalite || {};
+    const lignes = [], doutes = [], carte = DATA.tonalite || {}, actif = !!DATA.meta.tonaliteActive;
     DATA.eleves.forEach(e => (e.appr2 || []).forEach(a => {
       App.tonaliteMap = null; const r = App.themesTexte(a.txt);
       App.tonaliteMap = carte; const m = App.themesTexte(a.txt);
+      // à vérifier : une idée et son contraire retenus dans la même appréciation (« sérieux » et « manque de sérieux »)
+      const f = actif ? m : r, contra = [...f.keys()].filter(x => f.get(x) === "+" && f.has(App.motContraire(x)));
+      if (contra.length) doutes.push(`<tr><td>${esc(e.prenom)} ${esc(e.nom)}<br><small>${esc(App.matiere(a.m).court)}</small></td><td>${contra.map(x => `<span class="t-pos">${esc(x)}</span> / <span class="t-neg">${esc(App.motContraire(x))}</span>`).join("<br>")}</td><td class="t-txt">${esc(a.txt)}</td></tr>`);
       const fmt = (mp, x) => `<span class="${mp.get(x) === "+" ? "t-pos" : "t-neg"}">${esc(x)}</span>`;
       const avant = [...r.keys()].filter(x => !m.has(x)), apres = [...m.keys()].filter(x => !r.has(x));
       if (avant.length || apres.length) lignes.push(`<tr><td>${esc(e.prenom)} ${esc(e.nom)}<br><small>${esc(App.matiere(a.m).court)}</small></td><td>${avant.map(x => fmt(r, x)).join(", ") || "—"}</td><td>${apres.map(x => fmt(m, x)).join(", ") || "<i>retiré</i>"}</td><td class="t-txt">${esc(a.txt)}</td></tr>`);
     }));
     recalc();
-    return lignes.length ? `<table class="t-diff"><tr><th>Élève</th><th>Règles seules</th><th>Avec le modèle</th><th>Appréciation</th></tr>${lignes.join("")}</table>`
-      : `<p class="aide">Aucune différence entre les règles et le modèle${Object.keys(carte).length ? "" : " (pas encore d'analyse)"}.</p>`;
+    const aVerifier = doutes.length ? `<h3 class="t-titre">À vérifier : une idée et son contraire dans la même appréciation (${doutes.length})</h3><p class="aide"><small>Souvent légitime (« sérieux mais manque de rigueur ») ; sinon, clic droit sur le mot en présentation.</small></p><table class="t-diff"><tr><th>Élève</th><th>Mots</th><th>Appréciation</th></tr>${doutes.join("")}</table>` : "";
+    return aVerifier + (lignes.length ? `<h3 class="t-titre">Différences entre les règles et le modèle (${lignes.length})</h3><table class="t-diff"><tr><th>Élève</th><th>Règles seules</th><th>Avec le modèle</th><th>Appréciation</th></tr>${lignes.join("")}</table>`
+      : `<p class="aide">Aucune différence entre les règles et le modèle${Object.keys(carte).length ? "" : " (pas encore d'analyse)"}.</p>`);
   }
   function majTonalite() {
     if (!DATA) return;
     const n = Object.keys(DATA.tonalite || {}).length;
     $("#c-tonalite").checked = !!DATA.meta.tonaliteActive; $("#c-tonalite").disabled = !n;
     $("#tonalite-etat").textContent = n ? `${n} bouts de phrase analysés. ${DATA.meta.tonaliteActive ? "Couleurs : modèle + règles." : "Couleurs : règles seules."}` : "Pas encore d'analyse.";
-    $("#tonalite-diff").innerHTML = n ? diffTonalite() : "";
+    $("#tonalite-diff").innerHTML = diffTonalite();
   }
   let enCours = false;
   async function analyser(manuel) {
