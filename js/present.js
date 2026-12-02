@@ -108,8 +108,9 @@ window.App = window.App || {};
     if (!th.length) return `<div class="attente">Aucune idée récurrente dans les ${nA} appréciation(s).</div>`;
     const max = th[0].n;
     // survol : matières concernées ; clic : appréciations qui l'évoquent (voir App.renderAppr)
-    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}${x.corrige ? " corrige" : ""}" data-lib="${esc(x.src.join("|"))}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(26 + 18 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
-    const pos = th.filter(x => x.ton === "+").slice(0, 7), neg = th.filter(x => x.ton !== "+").slice(0, 7);
+    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}${x.corrige ? " corrige" : ""}" data-lib="${esc(x.src.join("|"))}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(21 + 9 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
+    // on ne garde que les plus fréquents, pour laisser la place à l'appréciation du trimestre
+    const pos = th.filter(x => x.ton === "+").slice(0, 5), neg = th.filter(x => x.ton !== "+").slice(0, 4);
     const deja = th.some(x => x.deja);
     return `${pos.length ? `<div class="mots">${pos.map(puce).join("")}</div>` : ""}${neg.length ? `<div class="mots">${neg.map(puce).join("")}</div>` : ""}
       <div class="mots-note">chiffre = nombre d'appréciations qui l'évoquent (sur ${nA}) · clic droit : corriger${deja ? ` · <i class="mc-3e">3e</i> déjà relevé dans les appréciations de 3e` : ""}</div>`;
@@ -302,7 +303,7 @@ window.App = window.App || {};
       </section>
       <section class="droite">
         <div class="bloc-d"><h3>Mots-clés des appréciations</h3>${zoneMots(e)}</div>
-        <div class="bloc-d" style="flex:1"><h3>Appréciations du 1er trimestre</h3>${appr2}</div>
+        <div class="bloc-d bloc-appr" style="flex:1;min-height:0;overflow:hidden"><h3>Appréciations du 1er trimestre</h3>${appr2}</div>
         <div class="bloc-d assid-bloc"><div><h3>Assiduité au 1er trimestre</h3>${assiduite(e)}</div>${logoCoin(meta)}</div>
       </section>
     </main>
