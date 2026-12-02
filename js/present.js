@@ -112,7 +112,7 @@ window.App = window.App || {};
     // on ne garde que les plus fréquents, pour laisser la place à l'appréciation du trimestre
     const pos = th.filter(x => x.ton === "+").slice(0, 6), neg = th.filter(x => x.ton !== "+").slice(0, 5);
     const deja = th.some(x => x.deja);
-    return `${pos.length ? `<div class="mots">${pos.map(puce).join("")}</div>` : ""}${neg.length ? `<div class="mots">${neg.map(puce).join("")}</div>` : ""}
+    return `<div class="mots-defil">${pos.length ? `<div class="mots">${pos.map(puce).join("")}</div>` : ""}${neg.length ? `<div class="mots">${neg.map(puce).join("")}</div>` : ""}</div>
       <div class="mots-note">chiffre = nombre d'appréciations qui l'évoquent (sur ${nA}) · clic droit : corriger${deja ? ` · <i class="mc-3e">3e</i> déjà relevé dans les appréciations de 3e` : ""}</div>`;
   }
 
@@ -308,8 +308,37 @@ window.App = window.App || {};
       </section>
     </main>
     <div class="nav">${pos}</div>`;
+    ajusterMots(stage);
     ajusterAppreciation(stage);
   };
+
+  /* zone qui reste trop longue : on défile dedans à la molette ; un fondu en bas signale la suite tant qu'on n'est pas au bout */
+  function defiler(zone) {
+    const maj = () => zone.classList.toggle("suite", zone.scrollTop + zone.clientHeight < zone.scrollHeight - 2);
+    maj(); zone.addEventListener("scroll", maj);
+    // molette gérée à la main : le défilement natif ne répond pas toujours sur la scène agrandie en plein écran
+    zone.addEventListener("wheel", ev => { if (zone.scrollHeight <= zone.clientHeight + 1) return; ev.preventDefault(); zone.scrollTop += ev.deltaMode === 1 ? ev.deltaY * 30 : ev.deltaY; }, { passive: false });
+  }
+
+  /* mots-clés trop nombreux ou trop longs pour leur hauteur : puces réduites par paliers (jusqu'à 75 %), puis défilement.
+     La bulle des matières au survol est placée sur la scène, pour ne pas être coupée par la zone qui défile. */
+  function ajusterMots(stage) {
+    const zone = stage.querySelector(".mots-defil"); if (!zone) return;
+    const puces = [...zone.querySelectorAll(".mc")], base = puces.map(el => parseFloat(el.style.fontSize));
+    for (let k = 0.95; k >= 0.75 && zone.scrollHeight > zone.clientHeight + 1; k -= 0.05)
+      puces.forEach((el, i) => el.style.fontSize = Math.round(base[i] * k) + "px");
+    defiler(zone);
+    const bulle = document.createElement("div"); bulle.className = "bulle-mat"; bulle.hidden = true; stage.appendChild(bulle);
+    zone.addEventListener("mouseover", ev => {
+      const mc = ev.target.closest(".mc[data-mat]");
+      if (!mc || !mc.dataset.mat) { bulle.hidden = true; return; }
+      const r = mc.getBoundingClientRect(), sr = stage.getBoundingClientRect(), k = sr.width / stage.offsetWidth;
+      bulle.textContent = mc.dataset.mat; bulle.hidden = false;
+      bulle.style.left = (r.left - sr.left) / k + "px"; bulle.style.top = (r.bottom - sr.top) / k + 10 + "px";
+    });
+    zone.addEventListener("mouseleave", () => bulle.hidden = true);
+    zone.addEventListener("scroll", () => bulle.hidden = true);
+  }
 
   /* appréciation trop longue : on réduit la police par paliers (jusqu'à 24 px), puis on laisse défiler la zone */
   function ajusterAppreciation(stage) {
@@ -317,11 +346,7 @@ window.App = window.App || {};
     const els = [...zone.querySelectorAll(".quote, ul.pts")];
     for (let taille = 34; taille >= 24 && zone.scrollHeight > zone.clientHeight + 1; taille -= 2)
       els.forEach(el => el.style.fontSize = (el.matches("ul") ? taille - 2 : taille) + "px");
-    // encore trop long : on défile dans la zone ; un fondu en bas signale la suite tant qu'on n'est pas au bout
-    const maj = () => zone.classList.toggle("suite", zone.scrollTop + zone.clientHeight < zone.scrollHeight - 2);
-    maj(); zone.addEventListener("scroll", maj);
-    // molette gérée à la main : le défilement natif ne répond pas toujours sur la scène agrandie en plein écran
-    zone.addEventListener("wheel", ev => { if (zone.scrollHeight <= zone.clientHeight + 1) return; ev.preventDefault(); zone.scrollTop += ev.deltaMode === 1 ? ev.deltaY * 30 : ev.deltaY; }, { passive: false });
+    defiler(zone);
   }
   App.renderClasse = function (stage, M, pos) {
     const C = M.classe, meta = M.meta;

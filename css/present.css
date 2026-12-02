@@ -68,8 +68,8 @@ svg text{font-family:inherit}
 /* mots-clés : survol = matières concernées, clic = appréciations */
 .mc[data-lib]{cursor:pointer;position:relative}
 .mc[data-lib]:hover{outline:3px solid currentColor;outline-offset:2px}
-.mc[data-mat]:hover::after{content:attr(data-mat);position:absolute;left:0;top:calc(100% + 10px);z-index:5;white-space:nowrap;background:var(--ink);color:#fff;font-size:22px;font-weight:600;padding:8px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none}
-.mc[data-mat=""]:hover::after{display:none}
+.bulle-mat{position:absolute;z-index:5;white-space:nowrap;background:var(--ink);color:#fff;font-size:22px;font-weight:600;padding:8px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none}
+.bulle-mat[hidden]{display:none}
 /* panneau des appréciations (touche A ou clic sur un mot-clé) */
 .ap-ov{position:absolute;inset:0;background:var(--bg);z-index:8;display:flex;flex-direction:column;padding:36px 60px 30px}
 .ap-tete{display:flex;align-items:center;gap:24px;padding-bottom:18px;border-bottom:2px solid var(--line);margin-bottom:24px}
@@ -125,3 +125,8 @@ svg text{font-family:inherit}
 .appr-centre::-webkit-scrollbar{width:10px}.appr-centre::-webkit-scrollbar-thumb{background:#c9cdd3;border-radius:5px}
 .mots{gap:8px 12px;margin-bottom:8px}
 .mc{padding:3px 12px}
+/* mots-clés : hauteur bornée ; puces réduites puis défilement si ça ne tient pas (voir ajusterMots dans js/present.js) */
+.mots-defil{max-height:270px;overflow-y:auto;overscroll-behavior:contain;padding:6px 6px 0 6px}
+.mots-defil .mots:last-child{margin-bottom:2px}
+.mots-defil.suite,.appr-centre.suite{-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+.mots-defil::-webkit-scrollbar{width:10px}.mots-defil::-webkit-scrollbar-thumb{background:#c9cdd3;border-radius:5px}
