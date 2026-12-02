@@ -303,13 +303,26 @@ window.App = window.App || {};
       </section>
       <section class="droite">
         <div class="bloc-d"><h3>Mots-clés des appréciations</h3>${zoneMots(e)}</div>
-        <div class="bloc-d bloc-appr" style="flex:1;min-height:0;overflow:hidden"><h3>Appréciations du 1er trimestre</h3><div class="appr-centre">${appr2}</div></div>
+        <div class="bloc-d bloc-appr" style="flex:1;min-height:0;overflow:hidden"><h3>Appréciations du 1er trimestre</h3><div class="appr-centre"><div class="appr-corps">${appr2}</div></div></div>
         <div class="bloc-d assid-bloc"><div><h3>Assiduité au 1er trimestre</h3>${assiduite(e)}</div>${logoCoin(meta)}</div>
       </section>
     </main>
     <div class="nav">${pos}</div>`;
+    ajusterAppreciation(stage);
   };
 
+  /* appréciation trop longue : on réduit la police par paliers (jusqu'à 24 px), puis on laisse défiler la zone */
+  function ajusterAppreciation(stage) {
+    const zone = stage.querySelector(".appr-centre"); if (!zone) return;
+    const els = [...zone.querySelectorAll(".quote, ul.pts")];
+    for (let taille = 34; taille >= 24 && zone.scrollHeight > zone.clientHeight + 1; taille -= 2)
+      els.forEach(el => el.style.fontSize = (el.matches("ul") ? taille - 2 : taille) + "px");
+    // encore trop long : on défile dans la zone ; un fondu en bas signale la suite tant qu'on n'est pas au bout
+    const maj = () => zone.classList.toggle("suite", zone.scrollTop + zone.clientHeight < zone.scrollHeight - 2);
+    maj(); zone.addEventListener("scroll", maj);
+    // molette gérée à la main : le défilement natif ne répond pas toujours sur la scène agrandie en plein écran
+    zone.addEventListener("wheel", ev => { if (zone.scrollHeight <= zone.clientHeight + 1) return; ev.preventDefault(); zone.scrollTop += ev.deltaMode === 1 ? ev.deltaY * 30 : ev.deltaY; }, { passive: false });
+  }
   App.renderClasse = function (stage, M, pos) {
     const C = M.classe, meta = M.meta;
     const W = 1080, labW = 270, x0 = labW + 30, x1 = W - 200, X = v => x0 + v / 20 * (x1 - x0);
