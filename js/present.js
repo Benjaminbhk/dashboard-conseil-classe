@@ -221,15 +221,29 @@ window.App = window.App || {};
     return `<div class="assid">${lignes.join("")}${per ? `<div class="per">(${esc(per)})</div>` : ""}</div>`;
   }
 
-  function graphe(e) {
-    const W = 872, labW = 236, valW = 96, dW = 96, x0 = labW + 34, x1 = W - valW - dW - 26; // moitié gauche de l'écran
+  // lignes du graphique d'un élève : titre de chaque pôle puis ses matières
+  function lignesGraphe(e) {
     const rows = [];
     e.poles.forEach(p => {
       rows.push({ kind: "pole", p: p.p, m: p.nom, v: p.v, v3: p.v3, mc: p.mc });
       const mats = e.lignes.filter(l => l.pole === p.p);
       if (!(mats.length === 1 && mats[0].m === p.nom)) mats.forEach(l => rows.push({ kind: "mat", p: p.p, m: l.m, v: l.v, v3: l.v3, mc: l.mc }));
     });
-    const n = rows.length, nP = e.poles.length;
+    return rows;
+  }
+
+  /* Hauteur des lignes commune à toute la classe (calculée sur l'élève qui a le plus de lignes) :
+     les pôles tombent au même endroit d'une fiche à l'autre, et l'appréciation qu'on cale dessus aussi. */
+  function gabaritGraphe(M) {
+    let n = 1, nP = 1;
+    (M.eleves || []).forEach(x => { if (!x.poles) return; n = Math.max(n, lignesGraphe(x).length); nP = Math.max(nP, x.poles.length); });
+    return { n, nP };
+  }
+
+  function graphe(e, gab) {
+    const W = 872, labW = 236, valW = 96, dW = 96, x0 = labW + 34, x1 = W - valW - dW - 26; // moitié gauche de l'écran
+    const rows = lignesGraphe(e);
+    const n = Math.max(rows.length, gab ? gab.n : 0), nP = Math.max(e.poles.length, gab ? gab.nP : 0);
     const avail = 690, gapPole = 14, top = 40;
     const hMat = Math.min(46, Math.floor((avail - top - gapPole * (nP - 1) - 12 * nP) / Math.max(n, 1)));
     const hPole = hMat + 12;
@@ -262,7 +276,9 @@ window.App = window.App || {};
       axis += `<text x="${X(t)}" y="${top - 14}" font-size="20" fill="#9aa0aa" text-anchor="middle">${t}</text>`;
     }
     axis += `<text x="${W - dW - 14}" y="${top - 14}" font-size="19" fill="#9aa0aa" text-anchor="end">T1</text><text x="${W - 14}" y="${top - 14}" font-size="19" fill="#9aa0aa" text-anchor="end">vs fin 3e</text>`;
-    return `<svg width="${W}" height="${y + 4}" viewBox="0 0 ${W} ${y + 4}">${bg}${axis}${body}</svg>`;
+    // repère pour caler l'appréciation : entre le titre du pôle humanités et sa première matière (Français)
+    const lit = blocs.lit, repere = lit ? lit.y0 + lit.hp / 2 + (lit.hp + hMat) / 4 : null;
+    return `<svg class="graphe"${repere != null ? ` data-repere="${repere}"` : ""} width="${W}" height="${y + 4}" viewBox="0 0 ${W} ${y + 4}">${bg}${axis}${body}</svg>`;
   }
 
   // un point de synthèse : texte + matière(s) entre parenthèses
@@ -277,7 +293,7 @@ window.App = window.App || {};
 
   App.renderEleve = function (stage, M, e, pos) {
     const syn = e.syn || {}, meta = M.meta;
-    const sous = [titre(meta), e.options.join(", "), e.classe3 ? `3e : ${e.classe3}` : ""].filter(Boolean).join("   ·   ");
+    const sous = titre(meta); // options et classe de 3e retirées de l'en-tête (02/12) : les options se lisent dans le graphique
     const forts = (syn.forts || []).map(item).join(""), vigil = (syn.vigilance || []).map(item).join("");
     const evo = e.gen3 != null ? `<div class="bloc"><div class="lab">fin de 3e</div><div class="v3">${fr(e.gen3)}</div></div><div class="fl">→</div>` : "";
     const nAppr2 = (e.appr2 || []).length;
@@ -298,19 +314,34 @@ window.App = window.App || {};
           <span><svg width="14" height="34"><line x1="7" x2="7" y1="3" y2="31" stroke="var(--moy)" stroke-width="4" stroke-linecap="round"/></svg>moyenne de la classe</span>
           <span><svg width="44" height="20"><line x1="2" x2="20" y1="10" y2="10" stroke="var(--ecart-moins)" stroke-width="8"/><line x1="24" x2="42" y1="10" y2="10" stroke="var(--ecart-plus)" stroke-width="8"/></svg>écart</span>
         </div>
-        ${graphe(e)}
+        ${graphe(e, gabaritGraphe(M))}
         ${e.sansNote.length ? `<div class="sansnote">Sans note ce trimestre : ${esc(e.sansNote.join(", "))}</div>` : ""}
       </section>
       <section class="droite">
-        <div class="bloc-d"><h3>Mots-clés des appréciations</h3>${zoneMots(e)}</div>
+        <div class="bloc-d bloc-mots"><h3>Mots-clés des appréciations</h3>${zoneMots(e)}</div>
         <div class="bloc-d bloc-appr" style="flex:1;min-height:0;overflow:hidden"><h3>Appréciations du 1er trimestre</h3><div class="appr-centre"><div class="appr-corps">${appr2}</div></div></div>
         <div class="bloc-d assid-bloc"><div><h3>Assiduité au 1er trimestre</h3>${assiduite(e)}</div>${logoCoin(meta)}</div>
       </section>
     </main>
     <div class="nav">${pos}</div>`;
+    alignerAppreciation(stage);
     ajusterMots(stage);
     ajusterAppreciation(stage);
   };
+
+  /* Le titre « Appréciations du 1er trimestre » est calé à la hauteur du repère du graphique (entre « Pôle humanités »
+     et « Français ») : la zone des mots-clés prend toute la place au-dessus. Même hauteur de lignes pour toute la classe
+     (gabaritGraphe), donc même Y d'une fiche à l'autre. */
+  function alignerAppreciation(stage) {
+    const svg = stage.querySelector("svg.graphe[data-repere]"), mots = stage.querySelector(".bloc-mots"), h3 = stage.querySelector(".bloc-appr h3");
+    if (!svg || !mots || !h3) return;
+    const sr = stage.getBoundingClientRect(), k = sr.width / stage.offsetWidth; if (!k) return;
+    const cible = (svg.getBoundingClientRect().top - sr.top) / k + parseFloat(svg.dataset.repere);
+    const r = h3.getBoundingClientRect(), actuel = (r.top + r.height / 2 - sr.top) / k;
+    const h = mots.getBoundingClientRect().height / k + cible - actuel;
+    if (h < 120) return; // pas la place : on garde la mise en page libre
+    mots.classList.add("calee"); mots.style.height = Math.round(h) + "px";
+  }
 
   /* zone qui reste trop longue : on défile dedans à la molette ; un fondu en bas signale la suite tant qu'on n'est pas au bout */
   function defiler(zone) {
