@@ -9,6 +9,9 @@ App.mean = vals => {
 
 // notes de 2nde effectives (import + corrections manuelles)
 App.notes2 = e => Object.assign({}, e.notes2, (e.manuel && e.manuel.notes2) || {});
+/* Aménagements (PAP, PPRE, PAI, PPS…) : saisie manuelle prioritaire, sinon ce que l'extraction Pronote a trouvé */
+App.TYPES_AMEN = ["PAP", "PPRE", "PAI", "PPS"];
+App.amenagements = e => ((e.manuel && Array.isArray(e.manuel.amenagements)) ? e.manuel.amenagements : (e.amenagements || [])).filter(Boolean);
 
 App.profilNom = d => d == null ? "—" : d >= 1 ? "scientifique" : d <= -1 ? "littéraire" : "mixte";
 

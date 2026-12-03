@@ -179,7 +179,7 @@ window.App = window.App || {};
   };
 
   /* Assiduité : nombre de demi-journées lu dans le texte (Pronote ou bulletin), rouge au-delà de 10 */
-  const SEUIL_ABS = 10, SEUIL_RET = 5, SEUIL_INF = 5; // rouge au-delà de 10 demi-journées / de 5 retards / de 5 passages à l'infirmerie
+  const SEUIL_ABS = 10, SEUIL_RET = 5; // rouge au-delà de 10 demi-journées / de 5 retards (infirmerie retirée le 03/12)
   const lireAbs = t => {
     t = String(t || "");
     if (/aucune absence/i.test(t)) return 0;
@@ -188,36 +188,30 @@ window.App = window.App || {};
   };
   const lireRet = t => { t = String(t || ""); if (/aucun retard/i.test(t)) return 0; const m = t.match(/retards?\s*:\s*(\d+)/i) || t.match(/(\d+)\s*retards?/i); return m ? +m[1] : null; };
   const lireRetNJ = t => { const m = String(t || "").match(/retards?[^·]*?dont\s*(\d+)\s*non\s*justifi/i); return m ? +m[1] : null; };
-  const lireInf = t => { t = String(t || ""); if (/aucun passage/i.test(t)) return 0; const m = t.match(/infirmerie\s*:\s*(\d+)/i) || t.match(/(\d+)\s*passages?\s*(?:à|a)\s*l.infirmerie/i); return m ? +m[1] : null; };
   const pluriel = (n, mot) => `${mot}${n > 1 ? "s" : ""}`;
   /* Assiduité du T1 de 2nde : absences puis retards, chacun sur sa ligne.
      Absences : récapitulatif du classeur (avec ses dates), sinon texte « Vie scolaire » du bulletin Pronote.
-     Retards et passages à l'infirmerie : même source que les absences (classeur), sinon bulletin Pronote ;
+     Retards : même source que les absences (récapitulatif), sinon bulletin Pronote ;
      non affichés s'ils ne sont renseignés nulle part. Rouge au-delà des seuils ci-dessus. */
   function assiduite(e) {
     const vide = x => x == null || String(x).trim() === "";
     const n = x => vide(x) ? 0 : parseFloat(String(x).replace(",", ".")) || 0;
-    let d = null, nj = 0, just = null, ret = null, retNJ = null, inf = null, per = "", brut = "";
+    let d = null, nj = 0, just = null, ret = null, retNJ = null, per = "", brut = "";
     if (e.abs2) {
       const a = e.abs2; d = n(a.demi_journees); nj = n(a.non_just);
       just = !vide(a.just) ? n(a.just) : Math.max(0, d - nj);
       // case vide avec une période renseignée = aucun retard sur la période
       ret = !vide(a.retards) ? n(a.retards) : a.du ? 0 : null;
-      // infirmerie : null = onglet absent du classeur ; « - » avec une période = aucun passage
-      if (a.infirmerie != null) inf = !vide(a.infirmerie) ? n(a.infirmerie) : a.du ? 0 : null;
       const court = x => String(x || "").replace(/\/20\d\d/, "");
       if (a.du && a.au) per = `du ${court(a.du)} au ${court(a.au)}`;
     } else if (e.vie2) { d = lireAbs(e.vie2); brut = e.vie2; per = "bulletin T1"; }
     if (ret == null && e.vie2) { ret = lireRet(e.vie2); retNJ = lireRetNJ(e.vie2); }
-    if (inf == null && e.vie2) inf = lireInf(e.vie2);
-    if (d == null && ret == null && inf == null) return `<div class="assid">${esc(brut || "Pas de récapitulatif d'absences.")}</div>`;
+    if (d == null && ret == null) return `<div class="assid">${esc(brut || "Pas de récapitulatif d'absences.")}</div>`;
     d = d == null ? null : Math.round(d);
     const alerte = d != null && d > SEUIL_ABS;
     const txtAbs = d == null ? "" : d === 0 ? "Aucune absence" : `<b>${d}</b> ${pluriel(d, "demi-journée")} d'absence${just != null ? ` (${just} ${pluriel(just, "justifiée")}, ${nj} non ${pluriel(nj, "justifiée")})` : nj ? ` dont ${nj} non ${pluriel(nj, "justifiée")}` : ""}`;
     const txtRet = ret == null ? "" : ret === 0 ? "Aucun retard" : `<b>${ret}</b> ${pluriel(ret, "retard")}${retNJ != null ? ` dont ${retNJ} non ${pluriel(retNJ, "justifié")}` : ""}`;
-    const txtInf = inf == null ? "" : inf === 0 ? "Aucun passage à l'infirmerie" : `<b>${inf}</b> ${pluriel(inf, "passage")} à l'infirmerie`;
-    const lignes = [txtAbs && `<div class="${alerte ? "alerte" : ""}">${txtAbs}</div>`, txtRet && `<div class="${ret > SEUIL_RET ? "alerte" : ""}">${txtRet}</div>`,
-      txtInf && `<div class="${inf > SEUIL_INF ? "alerte" : ""}">${txtInf}</div>`].filter(Boolean);
+    const lignes = [txtAbs && `<div class="${alerte ? "alerte" : ""}">${txtAbs}</div>`, txtRet && `<div class="${ret > SEUIL_RET ? "alerte" : ""}">${txtRet}</div>`].filter(Boolean);
     return `<div class="assid">${lignes.join("")}${per ? `<div class="per">(${esc(per)})</div>` : ""}</div>`;
   }
 
@@ -291,6 +285,12 @@ window.App = window.App || {};
   const logoHTML = meta => meta.logo ? `<img class="logo" src="${meta.logo}" alt="Logo du lycée">` : `<div class="logo-vide">logo<br>du lycée</div>`;
   const titre = meta => `${meta.classe} · ${meta.periode} · ${meta.annee}`;
 
+  // aménagements dans l'en-tête, entre le prénom et la moyenne : une pastille par dispositif
+  const amenHTML = e => App.amenagements(e).map(x => {
+    const t = String(x).trim(), k = (t.match(/^(PAP|PPRE|PAI|PPS)\b/i) || [, "autre"])[1].toLowerCase();
+    return `<span class="amen-p amen-${k}">${esc(t)}</span>`;
+  }).join("");
+
   App.renderEleve = function (stage, M, e, pos) {
     const syn = e.syn || {}, meta = M.meta;
     const sous = titre(meta); // options et classe de 3e retirées de l'en-tête (02/12) : les options se lisent dans le graphique
@@ -304,6 +304,7 @@ window.App = window.App || {};
     stage.innerHTML = `
     <header>
       <div class="ident">${photoHTML(e)}<div><div class="nom">${esc(e.prenom)} <small>${esc(e.nom)}</small></div><div class="sous">${esc(sous)}</div></div></div>
+      <div class="amen">${amenHTML(e)}</div>
       <div class="kpi">${evo}<div class="bloc"><div class="lab">moyenne T1</div><div class="val">${fr(e.gen)}</div></div>${e.genHO != null ? `<div class="bloc ho"><div class="lab">hors options,<br>sections et LVC</div><div class="v3">${fr(e.genHO)}</div><div class="cl">classe : ${fr(M.classe.moyHO)}</div></div>` : ""}</div>
     </header>
     <main>

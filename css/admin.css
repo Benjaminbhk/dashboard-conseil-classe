@@ -72,3 +72,7 @@ ol.aide{padding-left:20px}
 .t-diff .t-txt{color:#4a505c;max-width:520px}
 .t-pos{color:#1d7a46;font-weight:600}.t-neg{color:#c62828;font-weight:600}
 .t-titre{font-size:15px;margin:16px 0 4px}
+
+.amen-choix{align-items:center;gap:14px}
+.amen-case{font-size:14px;font-weight:600;display:flex;align-items:center;gap:4px;cursor:pointer}
+#amen-autre{flex:1;min-width:160px;padding:5px 8px;font:inherit;font-size:14px;border:1px solid #c9cdd4;border-radius:6px}

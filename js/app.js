@@ -83,6 +83,10 @@
       <h3>${esc(e.prenom)} ${esc(e.nom)}</h3>
       <p style="font-size:13px;color:#6b717c;margin:4px 0 0">Synthèse des appréciations du bulletin du T1 : une ligne par point, la matière entre parenthèses à la fin.</p>
       <div class="ligne-btn"><button class="btn sec petit" id="b-prefill" ${(e.appr2 || []).length ? "" : "disabled"}>Pré-remplir avec la 1re phrase de chaque appréciation</button></div>
+      <label>Aménagements <small>(affichés en haut de la fiche, entre le prénom et la moyenne)</small></label>
+      <div class="ligne-btn amen-choix">${App.TYPES_AMEN.map(t => `<label class="amen-case"><input type="checkbox" data-amen="${t}" ${App.amenagements(e).some(x => String(x).toUpperCase().startsWith(t)) ? "checked" : ""}> ${t}</label>`).join("")}
+        <input id="amen-autre" placeholder="autre (ex. tiers-temps)" value="${esc(App.amenagements(e).filter(x => !App.TYPES_AMEN.some(t => String(x).toUpperCase().startsWith(t))).join(", "))}"></div>
+      ${e.amenagements && e.amenagements.length ? `<p style="font-size:13px;color:#6b717c;margin:2px 0 0">Trouvé dans Pronote : ${esc(e.amenagements.join(", "))}${e.manuel && e.manuel.amenagements ? " · <button class=\"lienbtn\" id=\"b-reset-amen\">revenir à Pronote</button>" : ""}</p>` : ""}
       <label>Points forts</label>
       <textarea data-k="forts" placeholder="Excellent niveau en sciences (maths, PC)">${esc(versTexte(syn.forts))}</textarea>
       <label>Points de vigilance</label>
@@ -105,6 +109,15 @@
       e.syn[k] = (k === "forts" || k === "vigilance") ? depuisTexte(t.value) : t.value.trim();
       await sauver(); recalc(); renderApercu();
     }));
+    const majAmen = async () => {
+      const coches = [...ed.querySelectorAll("input[data-amen]")].filter(c => c.checked).map(c => c.dataset.amen);
+      const autres = $("#amen-autre").value.split(",").map(x => x.trim()).filter(Boolean);
+      e.manuel = e.manuel || {}; e.manuel.amenagements = [...coches, ...autres];
+      await sauver(); recalc(); renderApercu();
+    };
+    ed.querySelectorAll("input[data-amen]").forEach(c => c.addEventListener("change", majAmen));
+    $("#amen-autre").addEventListener("change", majAmen);
+    if ($("#b-reset-amen")) $("#b-reset-amen").onclick = async () => { delete e.manuel.amenagements; await sauver(); renderAdmin(); };
     $("#b-prefill").onclick = async () => {
       const premiere = t => (String(t).match(/^.*?[.!?](\s|$)/) || [t])[0].trim();
       const lignes = (e.appr2 || []).map(a => `${premiere(a.txt)} (${App.matiere(a.m).court || a.m})`).join("\n");
@@ -218,7 +231,7 @@
       await sauver(); renderAdmin();
       $("#modal-pronote").hidden = true; $("#ta-pronote").value = "";
       if (DATA.meta.tonaliteActive) setTimeout(() => analyser(false), 2800); // nouvelles appréciations : tonalité à jour
-      toast(r.absences === true ? `Absences, retards et infirmerie mis à jour (${r.ok} élève(s) avec au moins un évènement)` : r.photos === true ? `${r.ok} photo(s) ajoutée(s)` : `${r.ok} élève(s) mis à jour depuis Pronote` + (r.photos != null ? `, ${r.photos} photo(s)` : "") + (r.absences != null ? ", assiduité mise à jour" : "") + (r.troisieme != null ? `, fin de 3e pour ${r.troisieme} élève(s)` : "") + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
+      toast(r.absences === true ? `Absences et retards mis à jour (${r.ok} élève(s) avec au moins un évènement)` : r.photos === true ? `${r.ok} photo(s) ajoutée(s)` : `${r.ok} élève(s) mis à jour depuis Pronote` + (r.photos != null ? `, ${r.photos} photo(s)` : "") + (r.absences != null ? ", assiduité mise à jour" : "") + (r.troisieme != null ? `, fin de 3e pour ${r.troisieme} élève(s)` : "") + (r.amenagements != null ? `, aménagements pour ${r.amenagements} élève(s)` : "") + (r.inconnus.length ? ` · non reconnus : ${r.inconnus.join(", ")}` : ""));
     } catch (err) { toast("Impossible : " + err.message); }
   };
 

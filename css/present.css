@@ -135,3 +135,12 @@ svg text{font-family:inherit}
 .bloc-mots.calee{flex:none;display:flex;flex-direction:column;min-height:0}
 .bloc-mots.calee .mots-defil{flex:1;min-height:0;max-height:none}
 .appr-centre>.appr-corps{margin:0}
+
+/* aménagements (03/12) : pastilles entre le prénom et la moyenne */
+.amen{flex:1;min-width:0;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:14px;padding:0 28px}
+.amen-p{font-size:36px;font-weight:800;letter-spacing:1px;padding:6px 22px;border-radius:999px;border:3px solid currentColor;background:#fff;white-space:nowrap;line-height:1.15}
+.amen-pap{color:#b4540a;background:#fdf1e4}
+.amen-ppre{color:#1f4a8f;background:#eaf1fc}
+.amen-pai{color:#b3261e;background:#fdecea}
+.amen-pps{color:#56428c;background:#f1edf9}
+.amen-autre{color:#4a505c;background:#f1f2f4;font-size:28px}
