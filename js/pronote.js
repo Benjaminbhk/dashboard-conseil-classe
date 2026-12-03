@@ -41,7 +41,10 @@ App.extracteurPronote = async function () {
     }
     const vs = c >= 0 ? t.slice(c, d > 0 ? d : c + 800).split("\n").map(s => s.trim()).filter(Boolean) : [];
     const ig = vs.indexOf("Appréciation globale");
-    return { notes, appr, vie: vs.slice(1, ig >= 0 ? Math.min(ig, 9) : 8).join(" · "), globale: ig >= 0 ? vs.slice(ig + 1).join(" ").trim() : "" };
+    // projets d'accompagnement affichés en tête du bulletin (selon le paramétrage de l'établissement)
+    const tete = (a > 0 ? t.slice(0, a) : "").split("\n").filter(x => /accompagnement/i.test(x)).join(" ");
+    const amen = [...new Set((tete.match(/\b(PAP|PAI|PPRE|PPS)\b/g) || []))];
+    return { notes, appr, amen, vie: vs.slice(1, ig >= 0 ? Math.min(ig, 9) : 8).join(" · "), globale: ig >= 0 ? vs.slice(ig + 1).join(" ").trim() : "" };
   }
 
   // image du même site -> data URL (réduite), pour le logo et les photos
@@ -96,7 +99,7 @@ App.extracteurPronote = async function () {
 
   // Page « Récapitulatif des absences, retards et passages à l'infirmerie » (Appel et suivi) :
   // on lit le tableau tel qu'affiché, pour les semaines sélectionnées dans le calendrier.
-  // Seuls les compteurs sont gardés (pas la date de naissance, le régime ni la bourse).
+  // Seuls les compteurs d'absences et de retards sont gardés (ni infirmerie, ni date de naissance, régime ou bourse).
   const pageAbsences = () => !!document.querySelector('[role=treegrid]') && /absences, retards/i.test(document.title);
   async function lireAbsences() {
     const grille = document.querySelector('[role=treegrid]');
@@ -121,7 +124,7 @@ App.extracteurPronote = async function () {
     const entetes = lignes.filter(l => l.some(x => /^(Élèves|Nb Abs|Oui)$/.test(x)));
     const col = (re, ligne) => { for (const l of entetes.slice(ligne == null ? 0 : ligne, ligne == null ? undefined : ligne + 1)) { const i = l.findIndex(x => re.test(x)); if (i >= 0) return i; } return -1; };
     const iNom = col(/^Élèves$/), iCl = col(/^Classes$/), iTot = col(/^Total/), iJust = col(/^½ journées justifiées$/),
-      iOui = col(/^Oui$/), iNon = col(/^Non$/), iRet = col(/^Retards$/, 0), iNb = col(/^Nb\.$/), iMin = col(/Retards en minutes/), iInf = col(/^Infirmerie$/, 0);
+      iOui = col(/^Oui$/), iNon = col(/^Non$/), iRet = col(/^Retards$/, 0), iNb = col(/^Nb\.$/), iMin = col(/Retards en minutes/);
     const jOui = iOui >= 0 ? iOui : iJust, jNon = iNon >= 0 ? iNon : iJust + 1, jRet = iNb >= 0 ? iNb : iRet;
     const sem = [...document.querySelectorAll('.tableJours [role=option][aria-selected=true]')]
       .map(o => { const t = document.getElementById(o.getAttribute("aria-labelledby")); return t ? t.textContent : ""; })
@@ -131,11 +134,11 @@ App.extracteurPronote = async function () {
     for (const l of lignes) {
       if (entetes.includes(l) || !l[iNom] || /^\d+ élèves?$/.test(l[iNom])) continue;
       res.eleves[l[iNom]] = { classe: l[iCl] || "", demi_journees: l[iTot] || "", just: l[jOui] || "", non_just: l[jNon] || "",
-        retards: l[jRet] || "", retards_min: iMin >= 0 ? l[iMin] || "" : "", infirmerie: iInf >= 0 ? l[iInf] || "" : "" };
+        retards: l[jRet] || "", retards_min: iMin >= 0 ? l[iMin] || "" : "" }; // infirmerie non reprise (03/12)
     }
     return res;
   }
-  const resumeAbs = r => `absences, retards et infirmerie${r.du ? ` du ${r.du} au ${r.au}` : ""} (${Object.keys(r.eleves).length} élève(s) concerné(s), toutes classes)`;
+  const resumeAbs = r => `absences et retards${r.du ? ` du ${r.du} au ${r.au}` : ""} (${Object.keys(r.eleves).length} élève(s) concerné(s), toutes classes)`;
 
   // ouvre une page du menu Pronote (lecture seule) et attend qu'elle soit prête
   async function aller(libelle, pret, rubrique) {
@@ -188,22 +191,73 @@ App.extracteurPronote = async function () {
     appuyer(valider);
     await sleep(3000);
   }
-  // Récapitulatif : sélectionne toutes les semaines consultables jusqu'à la semaine en cours (glisser sur le calendrier)
+  // Récapitulatif : sélectionne toutes les semaines consultables depuis la rentrée jusqu'à la semaine en cours
+  // (glisser sur le calendrier, puis Maj+clic si le glisser n'a pas pris toute la plage). Depuis que toute
+  // l'année est ouverte, la première semaine consultable est celle de la rentrée (avant : fin octobre).
+  const debutSemaine = o => { const t = document.getElementById(o.getAttribute("aria-labelledby")); const m = t && t.textContent.match(/du (\d\d)\/(\d\d)\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; };
   async function choisirSemaines() {
     const opts = () => [...document.querySelectorAll(".tableJours [role=option]")];
-    const ok = opts().filter(o => !/disabled/.test(o.className));
-    const sel = opts().filter(o => o.getAttribute("aria-selected") === "true");
-    const fin = sel[sel.length - 1];
+    const auj = new Date(), rentree = new Date(auj.getMonth() >= 7 ? auj.getFullYear() : auj.getFullYear() - 1, 8, 1); // 1er septembre
+    const ok = opts().filter(o => !/disabled/.test(o.className)).filter(o => { const d = debutSemaine(o); return !d || d >= new Date(rentree - 6 * 864e5); });
+    const sel = () => opts().filter(o => o.getAttribute("aria-selected") === "true");
+    // fin : semaine en cours (dernière semaine commencée), sinon dernière semaine déjà sélectionnée
+    const fin = [...ok].reverse().find(o => { const d = debutSemaine(o); return d && d <= auj; }) || sel().pop();
     if (!ok.length || !fin || ok.indexOf(fin) <= 0) return;
-    const ev = (el, t, up) => { const r = el.getBoundingClientRect();
-      el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, view: window, button: 0, buttons: up ? 0 : 1,
+    const ev = (el, t, up, maj) => { const r = el.getBoundingClientRect();
+      el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, view: window, button: 0, buttons: up ? 0 : 1, shiftKey: !!maj,
         clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, isPrimary: true, pointerType: "mouse" })); };
+    const prise = () => { const s = sel(); return s[0] === ok[0] && s[s.length - 1] === fin; };
     ev(ok[0], "pointerdown"); ev(ok[0], "mousedown"); await sleep(100);
     for (const o of ok.slice(1, ok.indexOf(fin) + 1)) { for (const t of ["pointermove", "mousemove", "pointerover", "mouseover", "mouseenter"]) ev(o, t); await sleep(60); }
     for (const t of ["pointerup", "mouseup", "click"]) ev(fin, t, true);
     await sleep(3000);
+    if (prise()) return;
+    // plan B : clic sur la première semaine, Maj+clic sur la semaine en cours
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) ev(ok[0], t, /up|click/.test(t));
+    await sleep(600);
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) ev(fin, t, /up|click/.test(t), true);
+    await sleep(3000);
   }
 
+  // Aménagements (PAP, PAI, PPRE, PPS…) : colonne « Projets d'accompagnement » d'une liste d'élèves de Pronote
+  // (Liste des élèves), sinon pictogrammes dont l'infobulle parle de projet d'accompagnement. Lecture seule.
+  const TYPES = /\b(PAP|PAI|PPRE|PPS)\b|[Tt]iers[- ]temps/g;
+  const typesDe = t => [...new Set((String(t || "").match(TYPES) || []).map(x => /tiers/i.test(x) ? "Tiers-temps" : x.toUpperCase()))];
+  const texteCellule = c => [c.textContent || "", ...[...c.querySelectorAll("[title],[aria-label],img[alt]")].map(x => x.getAttribute("title") || x.getAttribute("aria-label") || x.getAttribute("alt") || "")].join(" ").replace(/\s+/g, " ").trim();
+  async function lireGrilleComplete(grille) {
+    const parIndex = {};
+    const prendre = () => { for (const r of grille.querySelectorAll("[role=row]")) parIndex[r.getAttribute("aria-rowindex")] =
+      (r.getAttribute("aria-owns") || "").split(/\s+/).filter(Boolean).map(id => { const c = document.getElementById(id); return c ? texteCellule(c) : ""; }); };
+    prendre();
+    const total = +grille.getAttribute("aria-rowcount") || 0;
+    const defil = [...document.querySelectorAll("[role=presentation]")]
+      .filter(e => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+    if (defil && Object.keys(parIndex).length < total)
+      for (let y = 0; y <= defil.scrollHeight + defil.clientHeight && Object.keys(parIndex).length < total; y += defil.clientHeight * 0.5) {
+        defil.scrollTop = y; defil.dispatchEvent(new Event("scroll")); await sleep(400); prendre();
+      }
+    if (defil) defil.scrollTop = 0;
+    return Object.keys(parIndex).sort((a, b) => a - b).map(k => parIndex[k]);
+  }
+  const pageListe = () => !!document.querySelector("[role=treegrid]") && /Liste des élèves|Mes élèves|accompagnement/i.test(document.title);
+  async function lireAmenagements(noms) {
+    const res = {};
+    const grille = document.querySelector("[role=treegrid]");
+    if (grille) {
+      const lignes = await lireGrilleComplete(grille);
+      const ent = lignes.find(l => l.some(x => /accompagnement/i.test(x)));
+      const iAcc = ent ? ent.findIndex(x => /accompagnement/i.test(x)) : -1;
+      const cles = new Map(noms.map(n => [normN(n), n]));
+      const eleveDe = l => { for (const x of l) { const k = normN(x); const n = cles.get(k) || [...cles.keys()].find(c => k.startsWith(c + " ") || c.startsWith(k + " ")); if (n) return cles.get(n) || n; } return null; };
+      for (const l of lignes) {
+        if (l === ent) continue;
+        const n = eleveDe(l); if (!n) continue;
+        const t = typesDe(iAcc >= 0 ? l[iAcc] : l.join(" "));
+        if (t.length) res[n] = t;
+      }
+    }
+    return res;
+  }
 
   // Bulletins de fin de 3e : menu « Anciens bulletins ». Pour chaque élève de la classe, on prend le PDF
   // « Bulletin de notes - Trimestre 3 - 3… » le plus récent (que Pronote génère sur demande, comme le bouton
@@ -317,7 +371,15 @@ App.extracteurPronote = async function () {
     await choisirClasse(res.classe);
     const t = await lireTrombi(); res.photos = t.photos; bilan.push(`${Object.keys(t.photos).length} photos`);
   } else bilan.push("photos : page Trombinoscope introuvable");
-  etat("Absences, retards, infirmerie…");
+  etat("Aménagements (PAP, PAI, PPRE…)…");
+  {
+    let vu = false;
+    for (const [lib, rub] of [["Liste des élèves", "Mes données"], ["Liste des élèves", "Ressources"], ["Mes élèves", null], ["Projets d'accompagnement", null]])
+      if (await aller(lib, pageListe, rub || undefined)) { vu = true; break; }
+    if (vu) { await filtrerClasse(res.classe); res.amenagements = await lireAmenagements(Object.keys(res.eleves)); bilan.push(`aménagements : ${Object.keys(res.amenagements).length} élève(s)`); }
+    else bilan.push("aménagements : page « Liste des élèves » introuvable");
+  }
+  etat("Absences et retards…");
   if (await aller("Récapitulatif des absences, retards et passages à l'infirmerie", pageAbsences)) {
     await filtrerClasse(res.classe);
     await choisirSemaines();
@@ -359,10 +421,10 @@ App.importerPronote = function (data, texte) {
     const vu = new Set();
     for (const [nomP, x] of Object.entries(obj.eleves || {})) {
       const e = trouver(nomP); if (!e) continue; // élèves des autres classes : ignorés
-      e.abs2 = { demi_journees: x.demi_journees, just: x.just, non_just: x.non_just, retards: x.retards, infirmerie: x.infirmerie, du: obj.du, au: obj.au };
+      e.abs2 = { demi_journees: x.demi_journees, just: x.just, non_just: x.non_just, retards: x.retards, du: obj.du, au: obj.au };
       vu.add(e.id); ok++;
     }
-    data.eleves.forEach(e => { if (!vu.has(e.id)) e.abs2 = { demi_journees: "", just: "", non_just: "", retards: "", infirmerie: "", du: obj.du, au: obj.au }; });
+    data.eleves.forEach(e => { if (!vu.has(e.id)) e.abs2 = { demi_journees: "", just: "", non_just: "", retards: "", du: obj.du, au: obj.au }; });
     data.meta.absences_le = obj.extrait_le;
     return { ok, inconnus, absences: true, data };
   }
@@ -392,6 +454,7 @@ App.importerPronote = function (data, texte) {
     e.appr2 = x.appr || [];
     if (x.vie) e.vie2 = x.vie;
     if (x.globale) e.globale2 = x.globale;
+    if (x.amen && x.amen.length) e.amenagements = x.amen;
     ok++;
   }
   data.meta.pronote_le = obj.extrait_le;
@@ -399,6 +462,12 @@ App.importerPronote = function (data, texte) {
   const r = { ok, inconnus, data };
   if (obj.photos) r.photos = App.importerPronote(data, { source: "pronote-trombi", photos: obj.photos }).ok;
   if (obj.absences) r.absences = App.importerPronote(data, obj.absences).ok;
+  // aménagements (PAP, PAI, PPRE…) lus dans la liste des élèves ; la saisie manuelle reste prioritaire à l'affichage
+  if (obj.amenagements) {
+    let n = 0;
+    for (const [nomP, t] of Object.entries(obj.amenagements)) { const e = trouver(nomP); if (e && t && t.length) { e.amenagements = [...new Set([...(e.amenagements || []), ...t])]; n++; } }
+    data.meta.amenagements_le = obj.extrait_le; r.amenagements = n;
+  }
   // fin de 3e : bulletins du 3e trimestre de 3e déjà lus dans l'appli (voir bulletin3e.js)
   if (obj.troisieme) {
     let n = 0;
