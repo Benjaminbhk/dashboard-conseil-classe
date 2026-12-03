@@ -104,11 +104,12 @@ window.App = window.App || {};
   function zoneMots(e) {
     const nA = (e.appr2 || []).length;
     if (!nA) return `<div class="attente">Apparaîtront quand les appréciations du trimestre seront saisies.</div>`;
-    const th = corriger(App.themes(e.appr2, [...(e.appr3 || []).map(a => a.txt), e.globale3 || ""]), e);
-    if (!th.length) return `<div class="attente">Aucune idée récurrente dans les ${nA} appréciation(s).</div>`;
+    // un mot cité dans une seule appréciation n'est pas affiché : on ne garde que ceux qui reviennent au moins 2 fois
+    const th = corriger(App.themes(e.appr2, [...(e.appr3 || []).map(a => a.txt), e.globale3 || ""]), e).filter(x => x.n >= 2);
+    if (!th.length) return `<div class="attente">Aucune idée citée dans au moins 2 des ${nA} appréciation(s).</div>`;
     const max = th[0].n;
     // survol : matières concernées ; clic : appréciations qui l'évoquent (voir App.renderAppr)
-    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}${x.corrige ? " corrige" : ""}" data-lib="${esc(x.src.join("|"))}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(23 + 11 * (x.n - 1) / Math.max(max - 1, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
+    const puce = x => `<span class="mc ${x.ton === "+" ? "pos" : "neg"}${x.corrige ? " corrige" : ""}" data-lib="${esc(x.src.join("|"))}" data-mat="${esc(x.mats.join(" · "))}" style="font-size:${Math.round(23 + 11 * (x.n - 2) / Math.max(max - 2, 1))}px">${esc(x.lib)}<b>${x.n}</b>${x.deja ? `<i title="déjà présent dans les appréciations de 3e">3e</i>` : ""}</span>`;
     // on ne garde que les plus fréquents, pour laisser la place à l'appréciation du trimestre
     const pos = th.filter(x => x.ton === "+").slice(0, 6), neg = th.filter(x => x.ton !== "+").slice(0, 5);
     const deja = th.some(x => x.deja);
